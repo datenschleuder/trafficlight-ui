@@ -17,7 +17,7 @@ import (
 	"traefikgui/internal/model"
 )
 
-var t0 = time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
+var t0 = time.Now().UTC().Truncate(time.Hour)
 
 func newStore(t *testing.T, mr *miniredis.Miniredis, detailMax int, now time.Time) *Store {
 	t.Helper()
