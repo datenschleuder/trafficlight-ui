@@ -160,12 +160,13 @@ cd app
 make test     # go vet + tests (with local Go)
 make test-frontend # translation tests (with local Node.js)
 make image    # builds linux/amd64 + linux/arm64 into an OCI archive (without pushing)
-make push     # builds and pushes registry.yourdomain.tld/datenschleuder/traefikgui:$(cat VERSION)
+make push     # builds and pushes ghcr.io/datenschleuder/traefikgui:<VERSION> and :latest
 ```
 
-Alternatively, the GitHub workflow `traefikgui-image.yml` builds the image automatically whenever
-something under `app/` changes on `main`. The tag is defined in `app/VERSION` (existing tags are
-not overwritten – increase `VERSION` for a new image).
+Alternatively, the GitHub workflow `traefikgui-image.yml` automatically builds and publishes the
+multi-arch image whenever something under `app/` changes on `main`. It publishes
+`ghcr.io/datenschleuder/traefikgui:<VERSION>` and `:latest`; the version is defined in
+`app/VERSION`. The workflow can also be started manually from GitHub Actions.
 
 ## Local development
 

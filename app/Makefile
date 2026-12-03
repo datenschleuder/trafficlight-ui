@@ -1,5 +1,5 @@
 VERSION   ?= $(shell cat VERSION)
-IMAGE     ?= registry.digitalocean.com/datenschleuder/traefikgui
+IMAGE     ?= ghcr.io/datenschleuder/traefikgui
 PLATFORMS ?= linux/amd64,linux/arm64
 BUILDER   ?= traefikgui
 
@@ -21,10 +21,10 @@ image: builder
 	docker buildx build --builder $(BUILDER) --platform $(PLATFORMS) --build-arg VERSION=$(VERSION) \
 		-t $(IMAGE):$(VERSION) --output type=oci,dest=traefikgui-$(VERSION).oci.tar .
 
-# Baut und veröffentlicht das Multi-Arch-Image (vorher: doctl registry login).
+# Baut und veröffentlicht das Multi-Arch-Image (vorher: docker login ghcr.io).
 push: builder
 	docker buildx build --builder $(BUILDER) --platform $(PLATFORMS) --build-arg VERSION=$(VERSION) \
-		-t $(IMAGE):$(VERSION) --push .
+		-t $(IMAGE):$(VERSION) -t $(IMAGE):latest --push .
 
 # Lokale Entwicklung ohne Cluster: Redis + simulierte Traefik-Pods.
 dev:
