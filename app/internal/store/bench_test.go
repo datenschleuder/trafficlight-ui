@@ -14,7 +14,7 @@ func benchLines(n int) []string {
 	for k := int64(3_000_000_000); len(lines) < n; k++ {
 		for _, l := range fk.Lines(int(k%2), k) {
 			if l[0] == '{' {
-				lines = append(lines, spliceRaw(l, k*int64(time.Second/2)/1e6, "pod-x", "DE"))
+				lines = append(lines, spliceRaw(l, k*int64(time.Second/2)/1e6, "pod-x", "DE", false))
 			}
 		}
 	}

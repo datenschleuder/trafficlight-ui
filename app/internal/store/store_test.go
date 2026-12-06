@@ -43,6 +43,7 @@ func gen(hours int) (items []Item, accs []*model.Access, sys int) {
 				switch kind, m := model.Decode(line, nil); kind {
 				case model.KindAccess:
 					a := model.NewAccess(m, name, []string{"DE", "US", "FR", "LAN"}[len(accs)%4], ts/1e6)
+					a.DC = len(accs)%3 == 0
 					accs = append(accs, a)
 					items = append(items, Item{Key: name, TS: ts, Access: a, Raw: line})
 				case model.KindSystem:
@@ -101,6 +102,7 @@ func TestSnapshotDetailAndRollup(t *testing.T) {
 		"host":      {Host: "radio"},
 		"5xx":       {Classes: 1 << 5},
 		"ohne bots": {NoBots: true, NoInt: true},
+		"ohne rz":   {NoDC: true},
 		"pod+land":  {Pod: "pod-1", Country: "DE"},
 		"status":    {Status: 404},
 		"text":      {Text: "feed"},
@@ -492,6 +494,19 @@ func TestSealRawBlocks(t *testing.T) {
 	for id, want := range before {
 		if got, _ := third.RawEntry(ctx, id); string(got) != want {
 			t.Fatalf("RawEntry(%s) nach Nachzügler verändert", id)
+		}
+	}
+}
+
+// Die abgeleiteten Felder müssen beim Neuladen aus den Rohdaten identisch entstehen.
+func TestSpliceRaw(t *testing.T) {
+	for _, dc := range []bool{false, true} {
+		for _, raw := range []string{`{"RequestMethod":"GET","DownstreamStatus":200}`, `{}`} {
+			_, rec := model.Decode(spliceRaw(raw, 5, "p", "DE", dc), nil)
+			a := model.NewAccess(rec, "", "", 0)
+			if a.DC != dc || a.T != 5 || a.Pod != "p" || a.CC != "DE" || len(a.Extra) != 0 {
+				t.Errorf("dc=%v %s: %+v", dc, raw, a)
+			}
 		}
 	}
 }

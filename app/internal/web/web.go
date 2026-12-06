@@ -43,6 +43,7 @@ type Info struct {
 	Namespaces []string `json:"namespaces"`
 	Selector   string   `json:"selector"`
 	Geo        bool     `json:"geo"`
+	DC         bool     `json:"dc"` // Rechenzentrums-Erkennung aktiv
 }
 
 type Handler struct {
@@ -209,7 +210,7 @@ func parse(r *http.Request) params {
 		}
 	}
 	f.MinDur, _ = strconv.ParseFloat(q.Get("mindur"), 64)
-	f.NoInt, f.NoBots = q.Get("noint") == "1", q.Get("nobots") == "1"
+	f.NoInt, f.NoBots, f.NoDC = q.Get("noint") == "1", q.Get("nobots") == "1", q.Get("nodc") == "1"
 	for _, x := range q["x"] {
 		if k, v, ok := strings.Cut(x, "="); ok && k != "" {
 			f.X = append(f.X, model.KV{K: k, V: v})

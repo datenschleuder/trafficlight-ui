@@ -13,6 +13,7 @@ import (
 const (
 	FlagInternal uint8 = 1
 	FlagBot      uint8 = 2
+	FlagDC       uint8 = 4
 	flagDead     uint8 = 128 // nicht lesbarer Rohdatensatz; hält nur den Listenindex frei
 )
 
@@ -114,6 +115,9 @@ func (c *Chunk) add(a *model.Access) {
 	}
 	if a.Bot {
 		e.Flags |= FlagBot
+	}
+	if a.DC {
+		e.Flags |= FlagDC
 	}
 	if n := len(a.Extra); n > 0 {
 		e.XOff, e.XLen = uint32(len(c.xpool)), uint8(n)

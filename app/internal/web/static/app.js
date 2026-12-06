@@ -29,8 +29,8 @@ Chart.defaults.font.size = 11;
 Chart.defaults.animation = false;
 
 // ---------- Zustand (steht vollständig in der URL, damit Ansichten teilbar sind) ----------
-const DEFAULTS = { range: 3600, cls: '2345', noint: true, nobots: false };
-const S = { range: 3600, zoom: null, q: '', host: '', router: '', method: '', pod: '', cls: '2345', mindur: '', noint: true, nobots: false,
+const DEFAULTS = { range: 3600, cls: '2345', noint: true, nobots: false, nodc: false };
+const S = { range: 3600, zoom: null, q: '', host: '', router: '', method: '', pod: '', cls: '2345', mindur: '', noint: true, nobots: false, nodc: false,
   extra: {}, x: [], xf: '', sort: 't', dir: 'desc' };
 const EXTRA = { site: 'Host', client: 'IP', route: 'path', ua: 'UA', status: 'status', service: 'service', country: 'country' };
 let SNAP = null, STATUS = null, paused = false, es = null, tl = null;
@@ -45,6 +45,7 @@ function loadHash() {
   if (p.has('cls')) S.cls = p.get('cls');
   if (p.has('noint')) S.noint = p.get('noint') === '1';
   if (p.has('nobots')) S.nobots = p.get('nobots') === '1';
+  if (p.has('nodc')) S.nodc = p.get('nodc') === '1';
   for (const k in EXTRA) if (p.has(k)) S.extra[k] = p.get(k);
   S.x = p.getAll('x').map(v => { const i = v.indexOf('='); return [v.slice(0, i), v.slice(i + 1)]; }).filter(x => x[0]);
 }
@@ -57,6 +58,7 @@ function params(forApi) {
   if (S.cls !== DEFAULTS.cls) p.set('cls', S.cls);
   if (forApi ? S.noint : !S.noint) p.set('noint', S.noint ? '1' : '0');
   if (S.nobots) p.set('nobots', '1');
+  if (S.nodc) p.set('nodc', '1');
   for (const k in EXTRA) if (S.extra[k] !== undefined && S.extra[k] !== '') p.set(k, S.extra[k]);
   for (const [k, v] of S.x) p.append('x', k + '=' + v);
   if (forApi) p.set('tz', new Date().getTimezoneOffset());
@@ -68,7 +70,7 @@ function syncInputs() {
   $('fText').value = S.q; $('fSite').value = S.host; $('fMinDur').value = S.mindur;
   setSelect($('fRouter'), S.router); setSelect($('fMethod'), S.method); setSelect($('fPod'), S.pod);
   document.querySelectorAll('.fSt').forEach(c => c.checked = S.cls.includes(c.value));
-  $('fNoInt').checked = S.noint; $('fNoBots').checked = S.nobots;
+  $('fNoInt').checked = S.noint; $('fNoBots').checked = S.nobots; $('fNoDC').checked = S.nodc;
 }
 function setSelect(sel, v) {
   if (v && ![...sel.options].some(o => o.value === v)) sel.add(new Option(v, v));
@@ -150,7 +152,7 @@ function readInputs() {
   S.q = $('fText').value.trim(); S.host = $('fSite').value.trim().toLowerCase(); S.mindur = $('fMinDur').value;
   S.router = $('fRouter').value; S.method = $('fMethod').value; S.pod = $('fPod').value;
   S.cls = [...document.querySelectorAll('.fSt:checked')].map(c => c.value).join('');
-  S.noint = $('fNoInt').checked; S.nobots = $('fNoBots').checked;
+  S.noint = $('fNoInt').checked; S.nobots = $('fNoBots').checked; S.nodc = $('fNoDC').checked;
 }
 document.querySelectorAll('#filters input, #filters select').forEach(el => {
   const typing = el.type === 'text' || el.type === 'number';
@@ -158,7 +160,7 @@ document.querySelectorAll('#filters input, #filters select').forEach(el => {
 });
 $('range').addEventListener('change', () => { S.range = +$('range').value; S.zoom = null; apply(); });
 $('btnReset').addEventListener('click', () => {
-  Object.assign(S, { zoom: null, q: '', host: '', router: '', method: '', pod: '', cls: DEFAULTS.cls, mindur: '', noint: true, nobots: false, extra: {}, x: [] });
+  Object.assign(S, { zoom: null, q: '', host: '', router: '', method: '', pod: '', cls: DEFAULTS.cls, mindur: '', noint: true, nobots: false, nodc: false, extra: {}, x: [] });
   syncInputs(); apply();
 });
 $('btnPause').addEventListener('click', () => {
@@ -430,7 +432,7 @@ const table = (() => {
     }).join('');
   }
   const cell = (r, k) => k === 't' ? new Date(r.t).toLocaleTimeString(lang, { hour: 'numeric', minute: '2-digit', second: '2-digit', fractionalSecondDigits: 3 })
-    : k === 'cc' ? `${flag(r.cc)} ${esc(r.cc || '')}` : k === 'd' ? fmtMs(r.d) : k === 's' ? fmtB(r.s) : k === 'pod' ? esc(r.pod.split('-').slice(-2).join('-')) : esc(r[k]);
+    : k === 'cc' ? `${flag(r.cc)} ${esc(r.cc || '')}` : k === 'd' ? fmtMs(r.d) : k === 's' ? fmtB(r.s) : k === 'pod' ? esc(r.pod.split('-').slice(-2).join('-')) : k === 'c' && r.dc ? esc(r.c) + ' 🏢' : esc(r[k]);
   function draw() {
     const top = body.scrollTop, first = Math.max(0, Math.floor(top / ROW_H) - 8), last = Math.min(rows.length, first + Math.ceil(body.clientHeight / ROW_H) + 16);
     const c = cols();
@@ -438,7 +440,7 @@ const table = (() => {
     for (let i = first; i < last; i++) {
       const r = rows[i];
       h += `<div class="vt-row${i < fresh ? ' new' : ''}" data-i="${i}">` + c.map(([k, , n]) =>
-        `<div class="${n ? 'n' : ''}${k === 'st' ? ' st' + String(r.st)[0] : ''}" title="${esc(k === 't' ? fmtT(r.t) : k === 'cc' ? ccName(r.cc) : r[k])}">${cell(r, k)}</div>`).join('') + '</div>';
+        `<div class="${n ? 'n' : ''}${k === 'st' ? ' st' + String(r.st)[0] : ''}" title="${esc(k === 't' ? fmtT(r.t) : k === 'cc' ? ccName(r.cc) : k === 'c' && r.dc ? `${r.c} – ${t('datacenter')}` : r[k])}">${cell(r, k)}</div>`).join('') + '</div>';
     }
     rowsEl.style.transform = `translateY(${first * ROW_H}px)`;
     rowsEl.innerHTML = h;
@@ -553,6 +555,7 @@ const STATE = { streaming: 'stateStreaming', waiting: 'stateWaiting', 'no-json':
 function renderStatus() {
   const s = STATUS, st = s.store, active = s.pods.filter(p => p.state !== 'gone'), ok = active.filter(p => p.state === 'streaming').length;
   const cls = s.listErr || st.redisErr ? 'err' : ok === active.length && ok > 0 ? 'ok' : ok > 0 ? 'warn' : 'err';
+  $('lblNoDC').hidden = !s.info.dc;
   $('pods').innerHTML = `<i class="dot ${cls}"></i>${fmtN(ok)}/${fmtN(active.length)} Pods`;
   $('podInfo').textContent = t('podInfo', { namespaces: s.info.namespaces.join(', '), selector: s.info.selector, count: fmtN(s.clients) });
   $('tPods').innerHTML = s.pods.length ? `<table><tr><th>Pod</th><th>Container</th><th>Node</th><th>${esc(t('state'))}</th><th>Format</th><th class="n">${esc(t('requests'))}</th><th class="n">${esc(t('systemLog'))}</th><th class="n">${esc(t('skipped'))}</th><th class="n">${esc(t('restarts'))}</th><th>${esc(t('lastLine'))}</th><th>${esc(t('note'))}</th></tr>` +

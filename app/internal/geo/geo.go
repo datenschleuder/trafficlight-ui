@@ -28,11 +28,11 @@ type DB struct {
 	cache map[string]string
 }
 
-// Load liest die DB-IP-Lite-CSV (start,end,cc), optional gzip-komprimiert.
-func Load(path string) (*DB, error) {
+// readLines ruft fn für jede Zeile einer optional gzip-komprimierten Textdatei auf.
+func readLines(path string, fn func(line string)) error {
 	f, err := os.Open(path)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer f.Close()
 	br := bufio.NewReaderSize(f, 1<<16)
@@ -40,37 +40,69 @@ func Load(path string) (*DB, error) {
 	if magic, _ := br.Peek(2); len(magic) == 2 && magic[0] == 0x1f && magic[1] == 0x8b {
 		zr, err := gzip.NewReader(br)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		defer zr.Close()
 		sc = bufio.NewScanner(zr)
 	} else {
 		sc = bufio.NewScanner(br)
 	}
-	db := &DB{cache: map[string]string{}}
 	for sc.Scan() {
-		parts := strings.Split(strings.TrimSpace(sc.Text()), ",")
+		fn(strings.TrimSpace(sc.Text()))
+	}
+	return sc.Err()
+}
+
+func v4num(a netip.Addr) uint32 {
+	a4 := a.As4()
+	return binary.BigEndian.Uint32(a4[:])
+}
+
+func v6num(a netip.Addr) (hi, lo uint64) {
+	a16 := a.As16()
+	return binary.BigEndian.Uint64(a16[:8]), binary.BigEndian.Uint64(a16[8:])
+}
+
+// find6 liefert den Bereich, der die Adresse enthält (v6 ist nach Start sortiert).
+func find6(v6 []v6range, hi, lo uint64) *v6range {
+	i := sort.Search(len(v6), func(i int) bool {
+		r := &v6[i]
+		return r.startHi > hi || (r.startHi == hi && r.startLo > lo)
+	}) - 1
+	if i >= 0 {
+		if r := &v6[i]; hi < r.endHi || (hi == r.endHi && lo <= r.endLo) {
+			return r
+		}
+	}
+	return nil
+}
+
+// Load liest die DB-IP-Lite-CSV (start,end,cc), optional gzip-komprimiert.
+func Load(path string) (*DB, error) {
+	db := &DB{cache: map[string]string{}}
+	err := readLines(path, func(line string) {
+		parts := strings.Split(line, ",")
 		if len(parts) < 3 || len(parts[2]) != 2 {
-			continue
+			return
 		}
 		a, err1 := netip.ParseAddr(parts[0])
 		b, err2 := netip.ParseAddr(parts[1])
-		if err1 != nil || err2 != nil {
-			continue
+		if err1 != nil || err2 != nil || a.Is4() != b.Is4() {
+			return
 		}
 		cc := [2]byte{parts[2][0], parts[2][1]}
 		if a.Is4() {
-			a4, b4 := a.As4(), b.As4()
-			db.v4start = append(db.v4start, binary.BigEndian.Uint32(a4[:]))
-			db.v4end = append(db.v4end, binary.BigEndian.Uint32(b4[:]))
+			db.v4start = append(db.v4start, v4num(a))
+			db.v4end = append(db.v4end, v4num(b))
 			db.v4cc = append(db.v4cc, cc)
 		} else {
-			a16, b16 := a.As16(), b.As16()
-			db.v6 = append(db.v6, v6range{binary.BigEndian.Uint64(a16[:8]), binary.BigEndian.Uint64(a16[8:]),
-				binary.BigEndian.Uint64(b16[:8]), binary.BigEndian.Uint64(b16[8:]), cc})
+			r := v6range{cc: cc}
+			r.startHi, r.startLo = v6num(a)
+			r.endHi, r.endLo = v6num(b)
+			db.v6 = append(db.v6, r)
 		}
-	}
-	if err := sc.Err(); err != nil {
+	})
+	if err != nil {
 		return nil, err
 	}
 	if len(db.v4start) == 0 && len(db.v6) == 0 {
@@ -118,24 +150,16 @@ func (db *DB) lookup(ip string) string {
 		return "LAN"
 	}
 	if addr.Is4() {
-		a4 := addr.As4()
-		n := binary.BigEndian.Uint32(a4[:])
+		n := v4num(addr)
 		i := sort.Search(len(db.v4start), func(i int) bool { return db.v4start[i] > n }) - 1
 		if i >= 0 && n <= db.v4end[i] {
 			return ccOf(db.v4cc[i])
 		}
 		return "??"
 	}
-	a16 := addr.As16()
-	hi, lo := binary.BigEndian.Uint64(a16[:8]), binary.BigEndian.Uint64(a16[8:])
-	i := sort.Search(len(db.v6), func(i int) bool {
-		r := &db.v6[i]
-		return r.startHi > hi || (r.startHi == hi && r.startLo > lo)
-	}) - 1
-	if i >= 0 {
-		if r := &db.v6[i]; hi < r.endHi || (hi == r.endHi && lo <= r.endLo) {
-			return ccOf(r.cc)
-		}
+	hi, lo := v6num(addr)
+	if r := find6(db.v6, hi, lo); r != nil {
+		return ccOf(r.cc)
 	}
 	return "??"
 }

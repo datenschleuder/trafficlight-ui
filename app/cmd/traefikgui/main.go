@@ -98,6 +98,19 @@ func run(log *slog.Logger) error {
 		}
 	}
 
+	var dc *geo.Hosting
+	if p := env("ASN_DB", ""); p != "" {
+		asns, err := geo.HostingASNs(env("DATACENTER_ASNS", ""))
+		if err != nil {
+			log.Warn("DATACENTER_ASNS fehlerhaft", "err", err)
+		}
+		if dc, err = geo.LoadHosting(p, asns); err != nil {
+			log.Warn("ASN-Datenbank nicht ladbar, Rechenzentrums-Erkennung aus", "pfad", p, "err", err)
+		} else {
+			log.Info("ASN-Datenbank geladen", "netze", len(asns), "bereiche", dc.Ranges())
+		}
+	}
+
 	api, err := kube.New(kube.Config{URL: env("KUBE_API_URL", ""), TokenFile: env("KUBE_TOKEN_FILE", ""), CAFile: env("KUBE_CA_FILE", "")})
 	if err != nil {
 		return fmt.Errorf("Kubernetes-API: %w", err)
@@ -106,11 +119,11 @@ func run(log *slog.Logger) error {
 		Namespaces: namespaces, Selector: selector, Container: env("TRAEFIK_CONTAINER", ""),
 		Backfill: env("BACKFILL", "true") != "false",
 		Refresh:  time.Duration(envInt("POD_REFRESH_SECONDS", 10)) * time.Second, Logger: log,
-	}, api, st, db)
+	}, api, st, db, dc)
 
 	srv := &http.Server{
 		Addr:              env("LISTEN_ADDR", ":8080"),
-		Handler:           web.New(st, col, web.Info{Version: version, Namespaces: namespaces, Selector: selector, Geo: db != nil}, log),
+		Handler:           web.New(st, col, web.Info{Version: version, Namespaces: namespaces, Selector: selector, Geo: db != nil, DC: dc != nil}, log),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		IdleTimeout:       120 * time.Second,

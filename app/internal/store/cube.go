@@ -217,6 +217,9 @@ func (b *Bucket) addAccess(a *model.Access) {
 	if a.Bot {
 		flags |= FlagBot
 	}
+	if a.DC {
+		flags |= FlagDC
+	}
 	id, ok := b.reg.id(dimsKey(a.Site, a.Service, a.Router, a.Method, a.Status, a.Proto, a.CC, a.Pod, flags))
 	if _, known := b.pos[id]; !ok || (!known && len(b.rows) >= maxRowsPerBk && b.pos != nil) {
 		// Schutz vor Kardinalitäts-Explosion: Rest in einer Sammelzeile zählen.

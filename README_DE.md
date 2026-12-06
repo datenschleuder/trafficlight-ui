@@ -63,6 +63,12 @@ Traefik-Pods ──(Kubernetes-API: Pod-Logs)──▶ traefikgui ──▶ Redi
 - **Länder** offline über [DB-IP Lite](https://db-ip.com) (CC BY 4.0). Die Datenbank liegt im
   Image (Stand: Build-Monat) – es werden keine IPs an externe Dienste gesendet. Für aktuelle
   Daten das Image gelegentlich neu bauen.
+- **Rechenzentrums-Netze**: Client-IPs aus den Netzen großer Hoster und Cloud-Anbieter (AWS,
+  Hetzner, OVH, …) werden über die ASN-Datenbank von DB-IP Lite markiert (🏢 in der Tabelle) und
+  lassen sich mit „Rechenzentren ausblenden“ herausfiltern. Das erfasst Scraper mit gefälschtem
+  Browser-User-Agent, aber auch VPN-Nutzer; Scraper über Privatanschluss-Proxys bleiben unerkannt.
+  CDNs (Cloudflare, Akamai, Fastly) zählen nicht dazu. Markiert werden nur Requests, die nach
+  dem Aktivieren eingelesen wurden.
 
 ## Speicherung und Performance
 
@@ -147,6 +153,8 @@ sie funktioniert daher hinter dem Pfad-Präfix.
 | `REDIS_ADDR` / `REDIS_PASSWORD` / `REDIS_DB` / `REDIS_PREFIX` | `localhost:6379` / – / `0` / `tg:` | Redis-Verbindung |
 | `REDIS_MEMORY_HIGH_PCT` | `85` | ab dieser Auslastung von `maxmemory` werden die ältesten Einzel-Requests verworfen |
 | `GEOIP_DB` | im Image gesetzt | Pfad zur DB-IP-Lite-CSV (`.csv.gz`); leer = keine Länder |
+| `ASN_DB` | im Image gesetzt | Pfad zur DB-IP-ASN-Lite-CSV (`.csv.gz`); leer = keine Rechenzentrums-Erkennung |
+| `DATACENTER_ASNS` | – | Anpassung der eingebauten Hoster-Liste (kommagetrennte AS-Nummern): `12345` ergänzt, `-15169` entfernt |
 | `LISTEN_ADDR` | `:8080` | HTTP-Adresse |
 | `LOG_LEVEL` / `LOG_FORMAT` | `info` / `json` | Logging |
 | `KUBE_API_URL` / `KUBE_TOKEN_FILE` / `KUBE_CA_FILE` | In-Cluster | abweichende Kubernetes-API (Entwicklung) |

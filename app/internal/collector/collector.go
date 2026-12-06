@@ -85,6 +85,7 @@ type Collector struct {
 	api  PodAPI
 	sink Sink
 	geo  *geo.DB
+	dc   *geo.Hosting
 	log  *slog.Logger
 
 	mu      sync.Mutex
@@ -94,14 +95,14 @@ type Collector struct {
 	lastOK  time.Time
 }
 
-func New(cfg Config, api PodAPI, sink Sink, db *geo.DB) *Collector {
+func New(cfg Config, api PodAPI, sink Sink, db *geo.DB, dc *geo.Hosting) *Collector {
 	if cfg.Refresh <= 0 {
 		cfg.Refresh = 10 * time.Second
 	}
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
 	}
-	return &Collector{cfg: cfg, api: api, sink: sink, geo: db, log: cfg.Logger, streams: map[string]*stream{}}
+	return &Collector{cfg: cfg, api: api, sink: sink, geo: db, dc: dc, log: cfg.Logger, streams: map[string]*stream{}}
 }
 
 // Run gleicht regelmäßig die Pod-Liste ab und startet/stoppt Logstreams.
@@ -317,6 +318,7 @@ func (c *Collector) read(ctx context.Context, s *stream, rc io.Reader, cursor in
 			case model.KindAccess:
 				a := model.NewAccess(rec, podName, "", ts.UnixMilli())
 				a.CC = c.geo.Lookup(a.Client)
+				a.DC = c.dc.Lookup(a.Client)
 				if !send(store.Item{Key: s.key, TS: tsn, Access: a, Raw: text}) {
 					return cursor, false
 				}

@@ -371,9 +371,10 @@ type idxAccess struct {
 	a   *model.Access
 }
 
-// spliceRaw stellt dem Original-JSON die abgeleiteten Felder _t (Zeit in ms), _pod
-// und _cc voran, damit ein Eintrag beim Neuladen identisch rekonstruiert wird.
-func spliceRaw(raw string, t int64, pod, cc string) string {
+// spliceRaw stellt dem Original-JSON die abgeleiteten Felder _t (Zeit in ms), _pod,
+// _cc und (nur für Rechenzentrums-Netze) _dc voran, damit ein Eintrag beim Neuladen
+// identisch rekonstruiert wird.
+func spliceRaw(raw string, t int64, pod, cc string, dc bool) string {
 	p, _ := json.Marshal(pod)
 	c, _ := json.Marshal(cc)
 	var b strings.Builder
@@ -384,6 +385,9 @@ func spliceRaw(raw string, t int64, pod, cc string) string {
 	b.Write(p)
 	b.WriteString(`,"_cc":`)
 	b.Write(c)
+	if dc {
+		b.WriteString(`,"_dc":1`)
+	}
 	rest := strings.TrimSpace(raw)
 	rest = strings.TrimSpace(rest[1:])
 	if rest != "}" {
@@ -483,7 +487,7 @@ func (s *Store) apply(ctx context.Context, batch []Item) error {
 			if targets[i].raw {
 				idx := s.lens[h]
 				s.lens[h]++
-				raw[h] = append(raw[h], spliceRaw(it.Raw, a.T, a.Pod, a.CC))
+				raw[h] = append(raw[h], spliceRaw(it.Raw, a.T, a.Pod, a.CC, a.DC))
 				accs[h] = append(accs[h], idxAccess{idx, a})
 				id = entryID(h, idx)
 			}

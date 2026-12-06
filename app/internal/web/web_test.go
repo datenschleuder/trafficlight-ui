@@ -38,7 +38,7 @@ func setup(t *testing.T) *httptest.Server {
 	if err != nil {
 		t.Fatal(err)
 	}
-	col := collector.New(collector.Config{Namespaces: []string{"default"}, Selector: "app=traefik", Backfill: true, Refresh: 200 * time.Millisecond, Logger: log}, api, st, nil)
+	col := collector.New(collector.Config{Namespaces: []string{"default"}, Selector: "app=traefik", Backfill: true, Refresh: 200 * time.Millisecond, Logger: log}, api, st, nil, nil)
 	var wg sync.WaitGroup
 	wg.Add(2)
 	go func() { defer wg.Done(); st.Run(ctx) }()

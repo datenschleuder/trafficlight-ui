@@ -39,6 +39,7 @@ type RowOut struct {
 	R   string  `json:"r"`
 	UA  string  `json:"ua"`
 	Pod string  `json:"pod"`
+	DC  bool    `json:"dc,omitempty"`
 	X   string  `json:"x,omitempty"`
 }
 
@@ -55,7 +56,7 @@ func rowOut(v *View, i int, xfield uint32, hasX bool) RowOut {
 	s := v.Strs
 	r := RowOut{ID: entryID(v.Hour, v.Base+i), T: e.T, St: int(e.Status), M: s[e.Method], H: s[e.Host], P: s[e.Path],
 		D: e.Dur, S: e.Size, C: s[e.Client], CC: s[e.CC], Pr: s[e.Proto], Sv: s[e.Service], R: s[e.Router],
-		UA: s[e.UA], Pod: s[e.Pod]}
+		UA: s[e.UA], Pod: s[e.Pod], DC: e.Flags&FlagDC != 0}
 	if hasX {
 		xs := v.extras(e)
 		for j := 0; j < len(xs); j += 2 {
@@ -72,7 +73,7 @@ func rowOut(v *View, i int, xfield uint32, hasX bool) RowOut {
 func RowFromAccess(r Recent, xfield string) RowOut {
 	a := r.A
 	out := RowOut{ID: r.ID, T: a.T, St: a.Status, M: a.Method, H: a.Host, P: a.Path, D: float32(a.Dur), S: a.Size,
-		C: a.Client, CC: a.CC, Pr: a.Proto, Sv: a.Service, R: a.Router, UA: a.UA, Pod: a.Pod}
+		C: a.Client, CC: a.CC, Pr: a.Proto, Sv: a.Service, R: a.Router, UA: a.UA, Pod: a.Pod, DC: a.DC}
 	if xfield != "" {
 		for _, kv := range a.Extra {
 			if kv.K == xfield {

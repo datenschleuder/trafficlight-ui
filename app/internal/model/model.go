@@ -46,6 +46,7 @@ type Access struct {
 	Entry, TLS      string
 	CC, Pod         string
 	Internal, Bot   bool
+	DC              bool // Client-IP gehört zu einem Rechenzentrums-Netz (Hoster/Cloud)
 	Extra           []KV
 }
 
@@ -72,7 +73,7 @@ var staticFields = func() map[string]bool {
 		RequestProtocol RequestLine RequestCount RequestContentSize OriginDuration OriginStatus
 		OriginStatusLine OriginContentSize DownstreamStatus DownstreamStatusLine DownstreamContentSize
 		RetryAttempts TLSVersion entryPointName request_User-Agent Overhead GzipRatio ServiceURL
-		TraceId SpanId time level msg message _t _pod _cc`) {
+		TraceId SpanId time level msg message _t _pod _cc _dc`) {
 		m[k] = true
 	}
 	return m
@@ -209,7 +210,7 @@ func SiteOf(host string) string {
 
 // NewAccess baut den kompakten Eintrag. fallbackT (Unix-ms, z. B. Kubelet-Zeitstempel)
 // wird genutzt, wenn der Eintrag selbst keine plausible Zeit enthält. pod/cc leer:
-// aus den gespeicherten Feldern _pod/_cc übernehmen.
+// aus den gespeicherten Feldern _pod/_cc übernehmen. DC kommt stets aus _dc.
 func NewAccess(rec Record, pod, cc string, fallbackT int64) *Access {
 	a := &Access{}
 	FillAccess(a, rec, pod, cc, fallbackT)
@@ -279,6 +280,8 @@ func FillAccess(a *Access, rec Record, pod, cc string, fallbackT int64) {
 			if a.CC == "" {
 				a.CC = f.text()
 			}
+		case "_dc":
+			a.DC = f.num() != 0
 		case "StartLocal", "ClientAddr", "ClientPort", "RequestPort", "RequestLine", "RequestCount", "RequestContentSize",
 			"OriginStatusLine", "OriginContentSize", "DownstreamStatusLine", "Overhead", "GzipRatio", "ServiceURL",
 			"TraceId", "SpanId", "level", "msg", "message":

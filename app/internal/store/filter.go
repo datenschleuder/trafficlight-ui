@@ -25,6 +25,7 @@ type Filter struct {
 	MinDur  float64
 	NoInt   bool // interne Router (…@internal) ausblenden
 	NoBots  bool
+	NoDC    bool       // Clients aus Rechenzentrums-Netzen ausblenden
 	X       []model.KV // dynamische Felder: Feld = Wert
 }
 
@@ -50,7 +51,7 @@ func (f *Filter) classOK(st int) bool {
 
 // MatchDims prüft eine Dimensions-Kombination des Würfels (nur gültig, wenn !NeedsDetail()).
 func (f *Filter) MatchDims(r *Dims) bool {
-	if f.NoInt && r.Flags&FlagInternal != 0 || f.NoBots && r.Flags&FlagBot != 0 {
+	if f.NoInt && r.Flags&FlagInternal != 0 || f.NoBots && r.Flags&FlagBot != 0 || f.NoDC && r.Flags&FlagDC != 0 {
 		return false
 	}
 	if !f.classOK(int(r.Status)) || f.Status != 0 && int(r.Status) != f.Status {
@@ -63,7 +64,7 @@ func (f *Filter) MatchDims(r *Dims) bool {
 
 // MatchAccess prüft einen einzelnen Eintrag (Live-Stream).
 func (f *Filter) MatchAccess(a *model.Access) bool {
-	if f.NoInt && a.Internal || f.NoBots && a.Bot {
+	if f.NoInt && a.Internal || f.NoBots && a.Bot || f.NoDC && a.DC {
 		return false
 	}
 	if !f.classOK(a.Status) || f.Status != 0 && a.Status != f.Status {
@@ -199,7 +200,7 @@ func (c *compiled) match(e *Entry) bool {
 		return false
 	}
 	f := c.f
-	if f.NoInt && e.Flags&FlagInternal != 0 || f.NoBots && e.Flags&FlagBot != 0 {
+	if f.NoInt && e.Flags&FlagInternal != 0 || f.NoBots && e.Flags&FlagBot != 0 || f.NoDC && e.Flags&FlagDC != 0 {
 		return false
 	}
 	if !f.classOK(int(e.Status)) || f.Status != 0 && int(e.Status) != f.Status {
