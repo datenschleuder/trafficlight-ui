@@ -27,6 +27,45 @@ type Filter struct {
 	NoBots  bool
 	NoDC    bool       // Clients aus Rechenzentrums-Netzen ausblenden
 	X       []model.KV // dynamische Felder: Feld = Wert
+	// Human: Client-Kennzahl und -Liste zählen nur Clients, die sich im Zeitraum wie ein
+	// Browser bzw. eine App verhalten haben (siehe evidence). Filtert keine Requests.
+	Human     bool
+	HumanUA   []string // User-Agent-Präfixe (ohne Groß-/Kleinschreibung), die als Nachweis gelten
+	HumanPath []string // Pfad-Präfixe (z. B. "/api/"), deren Abruf als Nachweis gilt
+}
+
+// assetExts sind Endungen von Unterressourcen, die nur ein Browser beim Darstellen einer
+// Seite nachlädt. Bewusst ohne .ico/.txt/.xml/.html: die rufen auch Crawler direkt ab.
+var assetExts = map[string]bool{
+	".js": true, ".mjs": true, ".css": true, ".woff": true, ".woff2": true, ".ttf": true, ".otf": true,
+	".png": true, ".jpg": true, ".jpeg": true, ".gif": true, ".webp": true, ".avif": true, ".svg": true,
+	".webmanifest": true,
+}
+
+// humanPath meldet, ob ein Pfad (ohne Query) ein Asset ist oder unter einem der Präfixe liegt.
+func (f *Filter) humanPath(route string) bool {
+	if !strings.HasPrefix(route, "/") {
+		return false
+	}
+	for _, p := range f.HumanPath {
+		if p != "" && strings.HasPrefix(route, p) {
+			return true
+		}
+	}
+	name := route[strings.LastIndexByte(route, '/')+1:]
+	if i := strings.LastIndexByte(name, '.'); i >= 0 {
+		return assetExts[strings.ToLower(name[i:])]
+	}
+	return false
+}
+
+func (f *Filter) humanUA(ua string) bool {
+	for _, p := range f.HumanUA {
+		if p != "" && len(ua) >= len(p) && strings.EqualFold(ua[:len(p)], p) {
+			return true
+		}
+	}
+	return false
 }
 
 const allClasses = 0x3f
@@ -115,6 +154,7 @@ type compiled struct {
 	minDur                                    float32
 	x                                         [][2]uint32
 	text, host                                []bool // je Wörterbucheintrag: enthält den Suchtext bzw. Host-Teilstring
+	humanUA, humanRoute                       []bool // je Wörterbucheintrag: Nachweis für Filter.Human
 	statusText                                [1000]bool
 	from, to                                  int64
 }
@@ -160,6 +200,12 @@ func (f *Filter) compile(v *View, from, to int64) (*compiled, bool) {
 			c.host[i] = strings.Contains(s, f.Host)
 		}
 	}
+	if f.Human {
+		c.humanUA, c.humanRoute = make([]bool, len(v.Strs)), make([]bool, len(v.Strs))
+		for i, s := range v.Strs {
+			c.humanUA[i], c.humanRoute[i] = f.humanUA(s), f.humanPath(s)
+		}
+	}
 	if f.Text != "" {
 		c.text = make([]bool, len(v.Strs))
 		any := false
@@ -193,6 +239,13 @@ func containsFold(s, needle string) bool {
 		}
 	}
 	return strings.Contains(s, needle)
+}
+
+// evidence meldet, ob der Eintrag belegt, dass sein Client ein Mensch ist: App-User-Agent,
+// nachgeladenes Asset oder ein Aufruf, den nur die geladene Seite selbst macht (HumanPath).
+// Scraper rufen dagegen nur Seiten (z. B. /details/…) ab.
+func (c *compiled) evidence(e *Entry) bool {
+	return c.humanUA != nil && (c.humanUA[e.UA] || c.humanRoute[e.Route])
 }
 
 func (c *compiled) match(e *Entry) bool {

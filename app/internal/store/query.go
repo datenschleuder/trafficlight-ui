@@ -395,9 +395,18 @@ func (s *Store) Snapshot(ctx context.Context, q Query) (*Snapshot, error) {
 			countries++
 		}
 	}
+	clients := len(d.clients) + d.lost
+	if q.F.Human { // aussortierte seltene Clients haben keinen Nachweis mehr -> nicht zählen
+		clients = 0
+		for _, c := range d.clients {
+			if c.human {
+				clients++
+			}
+		}
+	}
 	snap.KPI = KPI{Count: src.n, Total: max(total, src.n), S4: src.s4, S5: src.s5, Bytes: src.bytes,
 		P50: round3(model.HistQuantile(hist, .5)), P95: round3(model.HistQuantile(hist, .95)),
-		P99: round3(model.HistQuantile(hist, .99)), Clients: len(d.clients) + d.lost, Countries: countries,
+		P99: round3(model.HistQuantile(hist, .99)), Clients: clients, Countries: countries,
 		TMin: src.tMin, TMax: src.tMax}
 	if cubePanels && src.n > 0 { // Würfel kennt nur Bucket-Grenzen
 		snap.KPI.TMin, snap.KPI.TMax = max(src.tMin, zFrom), min(src.tMax+res.Step, zTo, now)
@@ -423,6 +432,9 @@ func (s *Store) Snapshot(ctx context.Context, q Query) (*Snapshot, error) {
 	tp.Fields = topOf(d.fields, 200)
 	tp.X = topOf(d.xvals, topN)
 	for k, c := range d.clients {
+		if q.F.Human && !c.human {
+			continue
+		}
 		tp.Client = append(tp.Client, Top{K: k, N: c.n, X: c.cc})
 	}
 	tp.Client = cut(tp.Client, topN)

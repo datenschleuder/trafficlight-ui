@@ -510,3 +510,55 @@ func TestSpliceRaw(t *testing.T) {
 		}
 	}
 }
+
+func TestHumanClients(t *testing.T) {
+	mr := miniredis.RunT(t)
+	ctx := context.Background()
+	s := newStore(t, mr, 1_000_000, t0)
+	browser := "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/141.0.0.0 Safari/537.36"
+	reqs := []struct{ client, ua, route string }{
+		{"1.1.1.1", browser, "/details/a"}, // Seite + Asset (in der Stunde davor) -> Mensch
+		{"1.1.1.1", browser, "/assets/app.JS"},
+		{"2.2.2.2", browser, "/details/a"}, // nur Seiten -> Scraper
+		{"2.2.2.2", browser, "/details/b"},
+		{"3.3.3.3", "playme-iOS/1.1 (berlin.playme.ios) App", "/api/radios/top"}, // App-UA
+		{"4.4.4.4", browser, "/details/c"},
+		{"4.4.4.4", browser, "/api/radios/search"}, // Aufruf unter HumanPath (PWA aus dem Cache)
+		{"5.5.5.5", browser, "/favicon.ico"},       // .ico/.txt zählen nicht
+		{"5.5.5.5", browser, "/robots.txt"},
+	}
+	var items []Item
+	for i, r := range reqs {
+		ts := t0.Add(-90*time.Minute + time.Duration(i)*10*time.Minute)
+		line, _ := json.Marshal(map[string]any{"StartUTC": ts.Format(time.RFC3339Nano), "Duration": 1e6,
+			"ClientHost": r.client, "RequestHost": "www.playme.berlin", "RequestMethod": "GET", "RequestPath": r.route + "?x=1",
+			"RequestProtocol": "HTTP/2.0", "DownstreamStatus": 200, "RouterName": "web@kubernetescrd", "request_User-Agent": r.ua})
+		kind, m := model.Decode(string(line), nil)
+		if kind != model.KindAccess {
+			t.Fatalf("keine Access-Zeile: %s", line)
+		}
+		items = append(items, Item{Key: "p", TS: ts.UnixNano(), Access: model.NewAccess(m, "p", "DE", ts.UnixMilli()), Raw: string(line)})
+	}
+	ingest(t, s, items)
+	from, to := t0.Add(-2*time.Hour).UnixMilli(), t0.UnixMilli()+1000
+	all, err := s.Snapshot(ctx, Query{From: from, To: to})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := Filter{Human: true, HumanUA: []string{"PlayMe"}, HumanPath: []string{"/api/"}}
+	h, err := s.Snapshot(ctx, Query{F: f, From: from, To: to})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if all.KPI.Clients != 5 || h.KPI.Clients != 3 || len(h.Top.Client) != 3 {
+		t.Errorf("Clients: alle=%d, Menschen=%d (Liste %d), erwartet 5/3/3", all.KPI.Clients, h.KPI.Clients, len(h.Top.Client))
+	}
+	if h.KPI.Count != all.KPI.Count {
+		t.Errorf("human filtert Requests: %d statt %d", h.KPI.Count, all.KPI.Count)
+	}
+	for _, c := range h.Top.Client {
+		if c.K == "2.2.2.2" || c.K == "5.5.5.5" {
+			t.Errorf("Scraper %s gezählt", c.K)
+		}
+	}
+}

@@ -67,6 +67,13 @@ Traefik pods ──(Kubernetes API: pod logs)──▶ traefikgui ──▶ Redi
   can be removed with "hide data centers". This catches scrapers that fake a browser user agent,
   but also VPN users; scrapers behind residential proxies remain undetected. CDNs (Cloudflare,
   Akamai, Fastly) are not included. Only requests ingested after activation are flagged.
+- **Count real visitors only** (API parameter `human=1`, e.g. for `/api/snapshot`): the client
+  metric and list only include clients that provided evidence within the period – a user agent
+  starting with one of the `hua=…` prefixes (e.g. `hua=PlayMe` for an app), a loaded asset
+  (`.js`, `.css`, images, fonts) or a path below `hpath=…` (e.g. `hpath=/api/` for calls made by
+  the web app, even when a service worker serves the assets from its cache). Scrapers that only
+  fetch pages such as `/details/…` are dropped. `hua` and `hpath` may be repeated; all other
+  panels remain unfiltered.
 
 ## Storage and performance
 

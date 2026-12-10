@@ -258,6 +258,7 @@ func (g *agg) merge(o *agg) {
 	for k, v := range o.clients {
 		if cur := g.clients[k]; cur != nil {
 			cur.n += v.n
+			cur.human = cur.human || v.human
 		} else {
 			g.clients[k] = v
 		}
@@ -343,10 +344,13 @@ func (g *agg) scan(v *View, c *compiled) {
 	// Zähler je Wörterbucheintrag; die Puffer werden über alle Chunks wiederverwendet.
 	sc := scratchPool.Get().(*scratch)
 	defer scratchPool.Put(sc)
-	var sites, methods, protos, ccs, pods, routes, clients, uas, clientCC []uint32
+	var sites, methods, protos, ccs, pods, routes, clients, uas, clientCC, human []uint32
 	sites, methods, protos, ccs, pods = sc.get(0, nstr), sc.get(1, nstr), sc.get(2, nstr), sc.get(3, nstr), sc.get(4, nstr)
 	if g.detail {
 		routes, clients, uas, clientCC = sc.get(5, nstr), sc.get(6, nstr), sc.get(7, nstr), sc.get(8, nstr)
+		if c.humanUA != nil {
+			human = sc.get(11, nstr)
+		}
 	}
 	services := map[uint64]uint32{}
 	errs := map[uint64]uint32{}
@@ -408,6 +412,9 @@ func (g *agg) scan(v *View, c *compiled) {
 		routes[e.Route]++
 		clients[e.Client]++
 		clientCC[e.Client] = e.CC
+		if human != nil && c.evidence(e) {
+			human[e.Client] = 1
+		}
 		uas[e.UA]++
 		if st >= 400 {
 			errs[uint64(st)<<32|uint64(e.Route)]++
@@ -461,10 +468,12 @@ func (g *agg) scan(v *View, c *compiled) {
 	fold(g.uas, uas)
 	for id, n := range clients {
 		if n > 0 {
+			h := human != nil && human[id] != 0
 			if cur := g.clients[str[id]]; cur != nil {
 				cur.n += uint64(n)
+				cur.human = cur.human || h
 			} else {
-				g.clients[str[id]] = &clientAgg{n: uint64(n), cc: str[clientCC[id]]}
+				g.clients[str[id]] = &clientAgg{n: uint64(n), cc: str[clientCC[id]], human: h}
 			}
 		}
 	}
@@ -489,11 +498,12 @@ func (g *agg) scan(v *View, c *compiled) {
 }
 
 type clientAgg struct {
-	n  uint64
-	cc string
+	n     uint64
+	cc    string
+	human bool // Nachweis für Filter.Human gesehen
 }
 
-type scratch struct{ bufs [11][]uint32 }
+type scratch struct{ bufs [12][]uint32 }
 
 var scratchPool = sync.Pool{New: func() any { return new(scratch) }}
 
