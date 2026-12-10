@@ -516,23 +516,31 @@ func TestHumanClients(t *testing.T) {
 	ctx := context.Background()
 	s := newStore(t, mr, 1_000_000, t0)
 	browser := "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/141.0.0.0 Safari/537.36"
-	reqs := []struct{ client, ua, route string }{
-		{"1.1.1.1", browser, "/details/a"}, // Seite + Asset (in der Stunde davor) -> Mensch
-		{"1.1.1.1", browser, "/assets/app.JS"},
-		{"2.2.2.2", browser, "/details/a"}, // nur Seiten -> Scraper
-		{"2.2.2.2", browser, "/details/b"},
-		{"3.3.3.3", "playme-iOS/1.1 (berlin.playme.ios) App", "/api/radios/top"}, // App-UA
-		{"4.4.4.4", browser, "/details/c"},
-		{"4.4.4.4", browser, "/api/radios/search"}, // Aufruf unter HumanPath (PWA aus dem Cache)
-		{"5.5.5.5", browser, "/favicon.ico"},       // .ico/.txt zählen nicht
-		{"5.5.5.5", browser, "/robots.txt"},
+	reqs := []struct{ client, ua, route, ref string }{
+		{"1.1.1.1", browser, "/details/a", ""}, // Seite + Asset (in der Stunde davor) -> Mensch
+		{"1.1.1.1", browser, "/assets/app.JS", ""},
+		{"2.2.2.2", browser, "/details/a", ""}, // nur Seiten -> Scraper
+		{"2.2.2.2", browser, "/details/b", ""},
+		{"3.3.3.3", "playme-iOS/1.1 (berlin.playme.ios) App", "/api/radios/top", ""}, // App-UA
+		{"4.4.4.4", browser, "/details/c", ""},
+		{"4.4.4.4", browser, "/api/radios/search", "https://playme.berlin/details/c"}, // Aufruf unter HumanPath (PWA aus dem Cache)
+		{"5.5.5.5", browser, "/favicon.ico", ""},                                      // .ico/.txt zählen nicht
+		{"5.5.5.5", browser, "/robots.txt", ""},
+		{"6.6.6.6", browser, "/api/radios/top", ""},                       // API ohne Referer -> Scraper
+		{"7.7.7.7", browser, "/api/radios/top", "https://evil.example/x"}, // fremder Referer
+		{"8.8.8.8", browser, "/details/a", ""},                            // Seite + Asset
+		{"8.8.8.8", browser, "/assets/app.css", "https://www.playme.berlin/"},
 	}
 	var items []Item
 	for i, r := range reqs {
-		ts := t0.Add(-90*time.Minute + time.Duration(i)*10*time.Minute)
-		line, _ := json.Marshal(map[string]any{"StartUTC": ts.Format(time.RFC3339Nano), "Duration": 1e6,
+		ts := t0.Add(-90*time.Minute + time.Duration(i)*5*time.Minute)
+		rec := map[string]any{"StartUTC": ts.Format(time.RFC3339Nano), "Duration": 1e6,
 			"ClientHost": r.client, "RequestHost": "www.playme.berlin", "RequestMethod": "GET", "RequestPath": r.route + "?x=1",
-			"RequestProtocol": "HTTP/2.0", "DownstreamStatus": 200, "RouterName": "web@kubernetescrd", "request_User-Agent": r.ua})
+			"RequestProtocol": "HTTP/2.0", "DownstreamStatus": 200, "RouterName": "web@kubernetescrd", "request_User-Agent": r.ua}
+		if r.ref != "" {
+			rec["request_Referer"] = r.ref
+		}
+		line, _ := json.Marshal(rec)
 		kind, m := model.Decode(string(line), nil)
 		if kind != model.KindAccess {
 			t.Fatalf("keine Access-Zeile: %s", line)
@@ -550,14 +558,14 @@ func TestHumanClients(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if all.KPI.Clients != 5 || h.KPI.Clients != 3 || len(h.Top.Client) != 3 {
-		t.Errorf("Clients: alle=%d, Menschen=%d (Liste %d), erwartet 5/3/3", all.KPI.Clients, h.KPI.Clients, len(h.Top.Client))
+	if all.KPI.Clients != 8 || h.KPI.Clients != 4 || len(h.Top.Client) != 4 {
+		t.Errorf("Clients: alle=%d, Menschen=%d (Liste %d), erwartet 8/4/4", all.KPI.Clients, h.KPI.Clients, len(h.Top.Client))
 	}
 	if h.KPI.Count != all.KPI.Count {
 		t.Errorf("human filtert Requests: %d statt %d", h.KPI.Count, all.KPI.Count)
 	}
 	for _, c := range h.Top.Client {
-		if c.K == "2.2.2.2" || c.K == "5.5.5.5" {
+		if c.K == "2.2.2.2" || c.K == "5.5.5.5" || c.K == "6.6.6.6" || c.K == "7.7.7.7" {
 			t.Errorf("Scraper %s gezählt", c.K)
 		}
 	}

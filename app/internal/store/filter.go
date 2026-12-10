@@ -1,6 +1,7 @@
 package store
 
 import (
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -31,8 +32,12 @@ type Filter struct {
 	// Browser bzw. eine App verhalten haben (siehe evidence). Filtert keine Requests.
 	Human     bool
 	HumanUA   []string // User-Agent-Präfixe (ohne Groß-/Kleinschreibung), die als Nachweis gelten
-	HumanPath []string // Pfad-Präfixe (z. B. "/api/"), deren Abruf als Nachweis gilt
+	HumanPath []string // Pfad-Präfixe (z. B. "/api/"); Abruf gilt nur mit Referer derselben Site als Nachweis
 }
+
+// refererField ist das dynamische Feld, in dem Traefik den Referer-Header ablegt
+// (--accesslog.fields.headers.names.Referer=keep).
+const refererField = "request_Referer"
 
 // assetExts sind Endungen von Unterressourcen, die nur ein Browser beim Darstellen einer
 // Seite nachlädt. Bewusst ohne .ico/.txt/.xml/.html: die rufen auch Crawler direkt ab.
@@ -42,21 +47,34 @@ var assetExts = map[string]bool{
 	".webmanifest": true,
 }
 
-// humanPath meldet, ob ein Pfad (ohne Query) ein Asset ist oder unter einem der Präfixe liegt.
-func (f *Filter) humanPath(route string) bool {
+// isAsset meldet, ob ein Pfad (ohne Query) auf eine Unterressource zeigt.
+func isAsset(route string) bool {
 	if !strings.HasPrefix(route, "/") {
 		return false
-	}
-	for _, p := range f.HumanPath {
-		if p != "" && strings.HasPrefix(route, p) {
-			return true
-		}
 	}
 	name := route[strings.LastIndexByte(route, '/')+1:]
 	if i := strings.LastIndexByte(name, '.'); i >= 0 {
 		return assetExts[strings.ToLower(name[i:])]
 	}
 	return false
+}
+
+func (f *Filter) inHumanPath(route string) bool {
+	for _, p := range f.HumanPath {
+		if p != "" && strings.HasPrefix(route, p) {
+			return true
+		}
+	}
+	return false
+}
+
+// refererSite liefert die normalisierte Site eines Referer-Werts ("" wenn ungültig).
+func refererSite(ref string) string {
+	u, err := url.Parse(ref)
+	if err != nil || u.Host == "" {
+		return ""
+	}
+	return model.SiteOf(u.Host)
 }
 
 func (f *Filter) humanUA(ua string) bool {
@@ -154,7 +172,10 @@ type compiled struct {
 	minDur                                    float32
 	x                                         [][2]uint32
 	text, host                                []bool // je Wörterbucheintrag: enthält den Suchtext bzw. Host-Teilstring
-	humanUA, humanRoute                       []bool // je Wörterbucheintrag: Nachweis für Filter.Human
+	humanUA, asset, humanPath                 []bool // je Wörterbucheintrag: Nachweise für Filter.Human
+	refKey                                    uint32 // Wörterbuchindex von refererField
+	hasRef                                    bool
+	refSite                                   map[uint32]string // Cache: Referer-Wert -> Site
 	statusText                                [1000]bool
 	from, to                                  int64
 }
@@ -201,10 +222,13 @@ func (f *Filter) compile(v *View, from, to int64) (*compiled, bool) {
 		}
 	}
 	if f.Human {
-		c.humanUA, c.humanRoute = make([]bool, len(v.Strs)), make([]bool, len(v.Strs))
+		n := len(v.Strs)
+		c.humanUA, c.asset, c.humanPath = make([]bool, n), make([]bool, n), make([]bool, n)
 		for i, s := range v.Strs {
-			c.humanUA[i], c.humanRoute[i] = f.humanUA(s), f.humanPath(s)
+			c.humanUA[i], c.asset[i], c.humanPath[i] = f.humanUA(s), isAsset(s), f.inHumanPath(s)
 		}
+		c.refKey, c.hasRef = v.lookup(refererField)
+		c.refSite = map[uint32]string{}
 	}
 	if f.Text != "" {
 		c.text = make([]bool, len(v.Strs))
@@ -242,10 +266,31 @@ func containsFold(s, needle string) bool {
 }
 
 // evidence meldet, ob der Eintrag belegt, dass sein Client ein Mensch ist: App-User-Agent,
-// nachgeladenes Asset oder ein Aufruf, den nur die geladene Seite selbst macht (HumanPath).
-// Scraper rufen dagegen nur Seiten (z. B. /details/…) ab.
+// nachgeladenes Asset oder ein Aufruf unter HumanPath, den die geladene Seite selbst gemacht
+// hat (Referer derselben Site). Scraper rufen dagegen nur Seiten (z. B. /details/…) ab.
 func (c *compiled) evidence(e *Entry) bool {
-	return c.humanUA != nil && (c.humanUA[e.UA] || c.humanRoute[e.Route])
+	if c.humanUA == nil {
+		return false
+	}
+	if c.humanUA[e.UA] || c.asset[e.Route] {
+		return true
+	}
+	if !c.humanPath[e.Route] || !c.hasRef {
+		return false
+	}
+	xs := c.v.extras(e)
+	for i := 0; i < len(xs); i += 2 {
+		if xs[i] != c.refKey {
+			continue
+		}
+		site, ok := c.refSite[xs[i+1]]
+		if !ok {
+			site = refererSite(c.v.Strs[xs[i+1]])
+			c.refSite[xs[i+1]] = site
+		}
+		return site != "" && site == c.v.Strs[e.Site]
+	}
+	return false
 }
 
 func (c *compiled) match(e *Entry) bool {

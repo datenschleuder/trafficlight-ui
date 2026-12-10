@@ -71,8 +71,10 @@ Traefik pods ──(Kubernetes API: pod logs)──▶ traefikgui ──▶ Redi
   metric and list only include clients that provided evidence within the period – a user agent
   starting with one of the `hua=…` prefixes (e.g. `hua=PlayMe` for an app), a loaded asset
   (`.js`, `.css`, images, fonts) or a path below `hpath=…` (e.g. `hpath=/api/` for calls made by
-  the web app, even when a service worker serves the assets from its cache). Scrapers that only
-  fetch pages such as `/details/…` are dropped. `hua` and `hpath` may be repeated; all other
+  the web app, even when a service worker serves the assets from its cache). A call below `hpath`
+  only counts with a referer from the same site (Traefik:
+  `--accesslog.fields.headers.names.Referer=keep`), so direct API requests do not. Scrapers that
+  only fetch pages such as `/details/…` are dropped. `hua` and `hpath` may be repeated; all other
   panels remain unfiltered.
 
 ## Storage and performance

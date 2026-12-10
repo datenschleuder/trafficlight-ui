@@ -74,7 +74,9 @@ Traefik-Pods ──(Kubernetes-API: Pod-Logs)──▶ traefikgui ──▶ Redi
   haben – einen User-Agent mit einem der Präfixe `hua=…` (z. B. `hua=PlayMe` für eine App), ein
   nachgeladenes Asset (`.js`, `.css`, Bilder, Fonts) oder einen Pfad unter `hpath=…` (z. B.
   `hpath=/api/` für Aufrufe der Web-App, auch wenn ein Service Worker die Assets aus dem Cache
-  liefert). Scraper, die nur Seiten wie `/details/…` abrufen, fallen heraus. `hua` und `hpath`
+  liefert). Ein Aufruf unter `hpath` zählt nur mit einem Referer derselben Site (Traefik:
+  `--accesslog.fields.headers.names.Referer=keep`), direkte API-Abrufe also nicht. Scraper, die
+  nur Seiten wie `/details/…` abrufen, fallen heraus. `hua` und `hpath`
   dürfen mehrfach vorkommen; die übrigen Auswertungen bleiben ungefiltert.
 
 ## Speicherung und Performance
