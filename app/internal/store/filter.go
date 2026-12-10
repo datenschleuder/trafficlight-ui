@@ -13,6 +13,7 @@ type Filter struct {
 	Text    string // Volltext (klein geschrieben) über Pfad, UA, IP, Host, Land, Status, dynamische Felder
 	Site    string // exakt (normalisierter Host)
 	Host    string // Teilstring des normalisierten Hosts (klein geschrieben)
+	Domain  string // Domain samt Subdomains (klein geschrieben): "a.de" passt auf a.de und x.a.de, nicht auf xa.de
 	Router  string
 	Service string
 	Method  string
@@ -86,6 +87,14 @@ func (f *Filter) humanUA(ua string) bool {
 	return false
 }
 
+// InDomain meldet, ob site die Domain selbst oder eine ihrer Subdomains ist.
+func InDomain(site, domain string) bool {
+	if len(site) == len(domain) {
+		return site == domain
+	}
+	return len(site) > len(domain) && site[len(site)-len(domain)-1] == '.' && strings.HasSuffix(site, domain)
+}
+
 const allClasses = 0x3f
 
 func statusClass(st int) uint8 {
@@ -114,7 +123,8 @@ func (f *Filter) MatchDims(r *Dims) bool {
 	if !f.classOK(int(r.Status)) || f.Status != 0 && int(r.Status) != f.Status {
 		return false
 	}
-	return (f.Site == "" || r.Site == f.Site) && (f.Host == "" || strings.Contains(r.Site, f.Host)) && (f.Router == "" || r.Router == f.Router) &&
+	return (f.Site == "" || r.Site == f.Site) && (f.Host == "" || strings.Contains(r.Site, f.Host)) &&
+		(f.Domain == "" || InDomain(r.Site, f.Domain)) && (f.Router == "" || r.Router == f.Router) &&
 		(f.Service == "" || r.Service == f.Service) && (f.Method == "" || r.Method == f.Method) &&
 		(f.Pod == "" || r.Pod == f.Pod) && (f.Country == "" || r.CC == f.Country)
 }
@@ -127,7 +137,8 @@ func (f *Filter) MatchAccess(a *model.Access) bool {
 	if !f.classOK(a.Status) || f.Status != 0 && a.Status != f.Status {
 		return false
 	}
-	if f.Site != "" && a.Site != f.Site || f.Host != "" && !strings.Contains(a.Site, f.Host) || f.Router != "" && a.Router != f.Router ||
+	if f.Site != "" && a.Site != f.Site || f.Host != "" && !strings.Contains(a.Site, f.Host) ||
+		f.Domain != "" && !InDomain(a.Site, f.Domain) || f.Router != "" && a.Router != f.Router ||
 		f.Service != "" && a.Service != f.Service || f.Method != "" && a.Method != f.Method ||
 		f.Pod != "" && a.Pod != f.Pod || f.Country != "" && a.CC != f.Country ||
 		f.Client != "" && a.Client != f.Client || f.Route != "" && a.Route != f.Route ||
@@ -171,7 +182,7 @@ type compiled struct {
 	hasPod, hasCC, hasClient, hasRoute, hasUA bool
 	minDur                                    float32
 	x                                         [][2]uint32
-	text, host                                []bool // je Wörterbucheintrag: enthält den Suchtext bzw. Host-Teilstring
+	text, host, domain                        []bool // je Wörterbucheintrag: enthält den Suchtext bzw. Host-Teilstring, liegt in der Domain
 	humanUA, asset, humanPath                 []bool // je Wörterbucheintrag: Nachweise für Filter.Human
 	refKey                                    uint32 // Wörterbuchindex von refererField
 	hasRef                                    bool
@@ -219,6 +230,12 @@ func (f *Filter) compile(v *View, from, to int64) (*compiled, bool) {
 		c.host = make([]bool, len(v.Strs))
 		for i, s := range v.Strs {
 			c.host[i] = strings.Contains(s, f.Host)
+		}
+	}
+	if f.Domain != "" {
+		c.domain = make([]bool, len(v.Strs))
+		for i, s := range v.Strs {
+			c.domain[i] = InDomain(s, f.Domain)
 		}
 	}
 	if f.Human {
@@ -311,7 +328,7 @@ func (c *compiled) match(e *Entry) bool {
 		c.hasUA && e.UA != c.ua || e.Dur < c.minDur {
 		return false
 	}
-	if c.host != nil && !c.host[e.Site] {
+	if c.host != nil && !c.host[e.Site] || c.domain != nil && !c.domain[e.Site] {
 		return false
 	}
 	if len(c.x) > 0 {

@@ -88,6 +88,7 @@ func New(st *store.Store, col *collector.Collector, info Info, log *slog.Logger)
 	h.mux.HandleFunc("GET /readyz", h.ready)
 	h.mux.HandleFunc("GET /api/stream", h.stream)
 	h.mux.HandleFunc("GET /api/snapshot", h.snapshot)
+	h.mux.HandleFunc("GET /api/visitors", h.visitors)
 	h.mux.HandleFunc("GET /api/rows", h.rows)
 	h.mux.HandleFunc("GET /api/entry", h.entry)
 	h.mux.HandleFunc("GET /api/sys", h.sys)
@@ -197,6 +198,7 @@ func parse(r *http.Request) params {
 	f.Text = strings.ToLower(strings.TrimSpace(q.Get("q")))
 	f.Site, f.Router, f.Service, f.Method = q.Get("site"), q.Get("router"), q.Get("service"), q.Get("method")
 	f.Host = strings.ToLower(strings.TrimSpace(q.Get("host")))
+	f.Domain = normDomain(q.Get("domain"))
 	f.Pod, f.Country, f.Client, f.Route, f.UA = q.Get("pod"), q.Get("country"), q.Get("client"), q.Get("route"), q.Get("ua")
 	f.Status = int(num(q, "status"))
 	if cls, ok := q["cls"]; ok {
@@ -244,6 +246,48 @@ func (h *Handler) snapshot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, r, http.StatusOK, snap)
+}
+
+// normDomain bringt eine Domain in die Form normalisierter Sites (klein, ohne www., Port, Punkte am Rand).
+func normDomain(s string) string {
+	s = strings.Trim(strings.TrimSpace(s), ".")
+	if s == "" {
+		return ""
+	}
+	return model.SiteOf(s)
+}
+
+// visitors zählt unterschiedliche Clients je Domain (domain=…, mehrfach) im Zeitraum und mit
+// prev=1 zusätzlich im gleich langen Zeitraum davor – in einem Durchlauf, ohne Dashboard.
+// Die übrigen Filter-Parameter gelten wie bei api/snapshot.
+func (h *Handler) visitors(w http.ResponseWriter, r *http.Request) {
+	p := parse(r)
+	p.F.Domain = ""
+	var domains []string
+	seen := map[string]bool{}
+	for _, d := range r.URL.Query()["domain"] {
+		if d = normDomain(d); d != "" && !seen[d] && len(domains) < store.MaxVisitorDomains {
+			seen[d] = true
+			domains = append(domains, d)
+		}
+	}
+	if len(domains) == 0 {
+		fail(w, r, http.StatusBadRequest, "domain fehlt")
+		return
+	}
+	from, to := p.window(time.Now().UnixMilli())
+	windows := [][2]int64{{from, to}}
+	if r.URL.Query().Get("prev") == "1" {
+		windows = append(windows, [2]int64{from - (to - from), from})
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
+	defer cancel()
+	res, err := h.st.Visitors(ctx, p.F, domains, windows)
+	if err != nil {
+		fail(w, r, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, r, http.StatusOK, res)
 }
 
 func (h *Handler) rows(w http.ResponseWriter, r *http.Request) {

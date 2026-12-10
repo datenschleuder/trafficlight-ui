@@ -570,3 +570,72 @@ func TestHumanClients(t *testing.T) {
 		}
 	}
 }
+
+func TestVisitors(t *testing.T) {
+	mr := miniredis.RunT(t)
+	ctx := context.Background()
+	s := newStore(t, mr, 1_000_000, t0)
+	reqs := []struct {
+		client, host, route string
+		ago                 time.Duration
+	}{
+		{"1.1.1.1", "www.playme.berlin", "/app.js", 30 * time.Minute},
+		{"1.1.1.1", "playme.berlin", "/", 20 * time.Minute},
+		{"2.2.2.2", "api.playme.berlin", "/x.css", 25 * time.Minute}, // Subdomain zählt mit
+		{"3.3.3.3", "xplayme.berlin", "/app.js", 25 * time.Minute},   // andere Domain
+		{"4.4.4.4", "podly.de", "/app.js", 90 * time.Minute},         // Zeitraum davor
+		{"5.5.5.5", "podly.de", "/details/a", 30 * time.Minute},      // ohne Nachweis
+	}
+	var items []Item
+	for _, r := range reqs {
+		ts := t0.Add(-r.ago)
+		line, _ := json.Marshal(map[string]any{"StartUTC": ts.Format(time.RFC3339Nano), "Duration": 1e6,
+			"ClientHost": r.client, "RequestHost": r.host, "RequestMethod": "GET", "RequestPath": r.route,
+			"RequestProtocol": "HTTP/2.0", "DownstreamStatus": 200, "RouterName": "web@kubernetescrd",
+			"request_User-Agent": "Mozilla/5.0 Chrome/141.0.0.0"})
+		kind, m := model.Decode(string(line), nil)
+		if kind != model.KindAccess {
+			t.Fatalf("keine Access-Zeile: %s", line)
+		}
+		items = append(items, Item{Key: "p", TS: ts.UnixNano(), Access: model.NewAccess(m, "p", "DE", ts.UnixMilli()), Raw: string(line)})
+	}
+	ingest(t, s, items)
+	now := t0.UnixMilli() + 1000
+	r := int64(time.Hour / time.Millisecond)
+	windows := [][2]int64{{now - r, now}, {now - 2*r, now - r}}
+	f := Filter{Human: true}
+	v, err := s.Visitors(ctx, f, []string{"playme.berlin", "podly.de", "berlin"}, windows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string][]int{}
+	for _, d := range v.Domains {
+		got[d.Domain] = d.Clients
+	}
+	want := map[string][]int{"playme.berlin": {2, 0}, "podly.de": {0, 1}, "berlin": {3, 0}}
+	for d, w := range want {
+		if fmt.Sprint(got[d]) != fmt.Sprint(w) {
+			t.Errorf("%s: %v, erwartet %v", d, got[d], w)
+		}
+	}
+	v, _ = s.Visitors(ctx, Filter{}, []string{"podly.de"}, windows[:1])
+	if v.Domains[0].Clients[0] != 1 {
+		t.Errorf("ohne human: %v", v.Domains[0].Clients)
+	}
+	// Gleiche Zahl wie die Client-Kennzahl mit Domain-Filter.
+	snap, _ := s.Snapshot(ctx, Query{F: Filter{Human: true, Domain: "playme.berlin"}, From: windows[0][0], To: windows[0][1]})
+	if snap.KPI.Clients != 2 {
+		t.Errorf("Snapshot Domain-Filter: %d Clients", snap.KPI.Clients)
+	}
+}
+
+func TestInDomain(t *testing.T) {
+	for _, c := range []struct {
+		site, domain string
+		ok           bool
+	}{{"a.de", "a.de", true}, {"x.a.de", "a.de", true}, {"xa.de", "a.de", false}, {"a.de", "x.a.de", false}, {"b.de", "a.de", false}} {
+		if InDomain(c.site, c.domain) != c.ok {
+			t.Errorf("InDomain(%q, %q) != %v", c.site, c.domain, c.ok)
+		}
+	}
+}

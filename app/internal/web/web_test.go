@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -193,6 +194,24 @@ func TestAPI(t *testing.T) {
 	lines := strings.Split(strings.TrimSpace(string(csv)), "\n")
 	if len(lines) < 100 || !strings.HasPrefix(lines[0], "zeit;status;") || !strings.Contains(lines[1], ";200;") && !strings.Contains(lines[1], ";20") {
 		t.Errorf("CSV: %d Zeilen, Kopf %q", len(lines), lines[0])
+	}
+	// Besucher je Domain = Client-Kennzahl des Snapshots mit Domain-Filter.
+	var snap store.Snapshot
+	to := time.Now().Add(-5 * time.Second).UnixMilli()
+	win := fmt.Sprintf("from=%d&to=%d&cls=23", to-600_000, to)
+	get("/api/snapshot?"+win, &snap)
+	if len(snap.Top.Site) == 0 {
+		t.Fatal("keine Sites")
+	}
+	site := snap.Top.Site[0].K
+	get("/api/snapshot?"+win+"&domain="+site, &snap)
+	var vis store.Visitors
+	if resp := get("/api/visitors?"+win+"&prev=1&domain=WWW."+site+"&domain="+site, &vis); resp.StatusCode != 200 ||
+		len(vis.Domains) != 1 || len(vis.Windows) != 2 || vis.Domains[0].Clients[0] != snap.KPI.Clients || snap.KPI.Clients == 0 {
+		t.Errorf("visitors: %d %+v, Snapshot %d", resp.StatusCode, vis, snap.KPI.Clients)
+	}
+	if resp := get("/api/visitors?range=900", nil); resp.StatusCode != 400 {
+		t.Errorf("visitors ohne domain: %d", resp.StatusCode)
 	}
 	// GUI und Sicherheits-Header.
 	for _, p := range []string{"/", "/app.js", "/i18n.js", "/app.css", "/chart.umd.min.js"} {

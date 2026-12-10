@@ -78,6 +78,13 @@ Traefik-Pods ──(Kubernetes-API: Pod-Logs)──▶ traefikgui ──▶ Redi
   `--accesslog.fields.headers.names.Referer=keep`), direkte API-Abrufe also nicht. Scraper, die
   nur Seiten wie `/details/…` abrufen, fallen heraus. `hua` und `hpath`
   dürfen mehrfach vorkommen; die übrigen Auswertungen bleiben ungefiltert.
+- **Domain-Filter** (API-Parameter `domain=example.com`): nur Requests an genau diese Domain oder
+  ihre Subdomains (`www.example.com`, `api.example.com`) – anders als `host=`, das nach Teilstring sucht.
+- **Besucher je Domain** (`GET /api/visitors?domain=a.de&domain=b.de&prev=1`): zählt Clients für
+  bis zu 64 Domains in einem Durchlauf, mit `prev=1` zusätzlich im gleich langen Zeitraum davor.
+  Übrige Filter (`range`/`from`/`to`, `human`, `hua`, `hpath`, `nobots`, …) wie bei `/api/snapshot`.
+  Antwort: `{"windows":[{"from","to","clipped"}],"domains":[{"domain","clients":[…]}]}`;
+  `clipped` heißt, dass für den Zeitraum keine vollständigen Details mehr vorliegen.
 
 ## Speicherung und Performance
 
