@@ -69,8 +69,12 @@ Traefik-Pods ──(Kubernetes-API: Pod-Logs)──▶ traefikgui ──▶ Redi
   Browser-User-Agent, aber auch VPN-Nutzer; Scraper über Privatanschluss-Proxys bleiben unerkannt.
   CDNs (Cloudflare, Akamai, Fastly) zählen nicht dazu. Markiert werden nur Requests, die nach
   dem Aktivieren eingelesen wurden.
-- **Nur echte Besucher zählen** (API-Parameter `human=1`, z. B. für `/api/snapshot`): Kennzahl
-  und Liste der Clients enthalten nur Clients, die im Zeitraum mindestens einen Nachweis geliefert
+- **Besucher** (Kennzahl `visitors`): unterschiedliche Kombinationen aus Client-IP und
+  User-Agent. Das trennt Personen hinter einer gemeinsamen IP (Firmen-NAT, Mobilfunk-CGNAT), ohne
+  Cookies oder gespeicherte IDs; wer IP oder Gerät wechselt, zählt weiterhin mehrfach. `clients`
+  bleibt die Zahl unterschiedlicher Client-IPs.
+- **Nur echte Besucher zählen** (API-Parameter `human=1`, z. B. für `/api/snapshot`): Kennzahlen
+  und Liste der Clients enthalten nur Besucher bzw. Clients, die im Zeitraum mindestens einen Nachweis geliefert
   haben – einen User-Agent mit einem der Präfixe `hua=…` (z. B. `hua=PlayMe` für eine App), ein
   nachgeladenes Asset (`.js`, `.css`, Bilder, Fonts) oder einen Pfad unter `hpath=…` (z. B.
   `hpath=/api/` für Aufrufe der Web-App, auch wenn ein Service Worker die Assets aus dem Cache
@@ -83,10 +87,10 @@ Traefik-Pods ──(Kubernetes-API: Pod-Logs)──▶ traefikgui ──▶ Redi
   Checkbox „nur echte Besucher“ (Assets und `hhdr=X-Client=PWA` als Nachweis).
 - **Domain-Filter** (API-Parameter `domain=example.com`): nur Requests an genau diese Domain oder
   ihre Subdomains (`www.example.com`, `api.example.com`) – anders als `host=`, das nach Teilstring sucht.
-- **Besucher je Domain** (`GET /api/visitors?domain=a.de&domain=b.de&prev=1`): zählt Clients für
+- **Besucher je Domain** (`GET /api/visitors?domain=a.de&domain=b.de&prev=1`): zählt Besucher und Clients für
   bis zu 64 Domains in einem Durchlauf, mit `prev=1` zusätzlich im gleich langen Zeitraum davor.
   Übrige Filter (`range`/`from`/`to`, `human`, `hua`, `hpath`, `nobots`, …) wie bei `/api/snapshot`.
-  Antwort: `{"windows":[{"from","to","clipped"}],"domains":[{"domain","clients":[…]}]}`;
+  Antwort: `{"windows":[{"from","to","clipped"}],"domains":[{"domain","clients":[…],"visitors":[…]}]}`;
   `clipped` heißt, dass für den Zeitraum keine vollständigen Details mehr vorliegen. Die Web-GUI
   zeigt das als Karte „Besucher je Domain“ für die Top-20-Hosts mit den aktuellen Filtern, dem
   Zeitraum davor und der Veränderung in Prozent (`≥` kennzeichnet Untergrenzen).

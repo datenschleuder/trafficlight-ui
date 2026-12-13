@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"runtime"
+	"strings"
 	"sync"
 	"time"
 )
@@ -14,10 +15,12 @@ type VisitorWindow struct {
 	Clipped bool  `json:"clipped,omitempty"` // Einzel-Requests fehlen für einen Teil des Fensters: Werte sind Untergrenzen
 }
 
-// VisitorCount enthält die unterschiedlichen Clients einer Domain je Fenster.
+// VisitorCount enthält je Fenster die unterschiedlichen Client-IPs und Besucher
+// (Client-IP + User-Agent, siehe visitorKey) einer Domain.
 type VisitorCount struct {
-	Domain  string `json:"domain"`
-	Clients []int  `json:"clients"`
+	Domain   string `json:"domain"`
+	Clients  []int  `json:"clients"`
+	Visitors []int  `json:"visitors"`
 }
 
 type Visitors struct {
@@ -26,7 +29,7 @@ type Visitors struct {
 	TookMs  float64         `json:"tookMs"`
 }
 
-// visitorSets: je Domain und Fenster Client -> Nachweis (Filter.Human) erbracht.
+// visitorSets: je Domain und Fenster Besucher-Schlüssel -> Nachweis (Filter.Human) erbracht.
 type visitorSets []map[string]bool
 
 func newVisitorSets(n int) visitorSets {
@@ -63,7 +66,7 @@ func (s *Store) Visitors(ctx context.Context, f Filter, domains []string, window
 	}
 	nw := len(windows)
 	for i, d := range domains {
-		out.Domains[i] = VisitorCount{Domain: d, Clients: make([]int, nw)}
+		out.Domains[i] = VisitorCount{Domain: d, Clients: make([]int, nw), Visitors: make([]int, nw)}
 	}
 	if len(domains) > MaxVisitorDomains {
 		domains = domains[:MaxVisitorDomains]
@@ -127,13 +130,20 @@ func (s *Store) Visitors(ctx context.Context, f Filter, domains []string, window
 	}
 	for di := range domains {
 		for wi := range nw {
-			n := 0
-			for _, h := range all[di*nw+wi] {
+			n, ips := 0, map[string]bool{}
+			for k, h := range all[di*nw+wi] {
+				ip := k[:strings.IndexByte(k, 0)]
+				ips[ip] = ips[ip] || h
 				if h {
 					n++
 				}
 			}
-			out.Domains[di].Clients[wi] = n
+			out.Domains[di].Visitors[wi] = n
+			for _, h := range ips {
+				if h {
+					out.Domains[di].Clients[wi]++
+				}
+			}
 		}
 	}
 	out.TookMs = float64(time.Since(t0).Microseconds()) / 1000
@@ -148,6 +158,7 @@ func scanVisitors(v *View, f *Filter, from, to int64, domains []string, windows 
 	// Passende Domains je Wörterbucheintrag (Bitmaske) erst bei Bedarf bestimmen.
 	dom := make([]uint64, len(v.Strs))
 	known := make([]bool, len(v.Strs))
+	keys := map[uint64]string{} // Client<<32 | UA -> visitorKey
 	nw := len(windows)
 	for i := range v.Ents {
 		e := &v.Ents[i]
@@ -167,13 +178,19 @@ func scanVisitors(v *View, f *Filter, from, to int64, domains []string, windows 
 			continue
 		}
 		human := !f.Human || c.evidence(e)
+		ck := uint64(e.Client)<<32 | uint64(e.UA)
+		key, ok := keys[ck]
+		if !ok {
+			key = visitorKey(v.Strs[e.Client], v.Strs[e.UA])
+			keys[ck] = key
+		}
 		for wi, w := range windows {
 			if e.T < w.From || e.T >= w.To {
 				continue
 			}
 			for di := range domains {
 				if mask&(1<<di) != 0 {
-					sets.add(di*nw+wi, v.Strs[e.Client], human)
+					sets.add(di*nw+wi, key, human)
 				}
 			}
 		}

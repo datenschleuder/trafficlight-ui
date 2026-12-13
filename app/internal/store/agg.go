@@ -182,6 +182,7 @@ type agg struct {
 	detail        bool // auch Einzel-Request-Dimensionen sammeln
 	routes        map[string]uint64
 	clients       map[string]*clientAgg
+	visitors      map[string]visAgg // Besucher-Schlüssel (visitorKey) -> Anzahl, Nachweis
 	uas           map[string]uint64
 	errs          map[errKey]uint64
 	slow          map[[2]string]*slowAgg
@@ -189,6 +190,7 @@ type agg struct {
 	xfield        string
 	scanned       int64
 	lost          int      // aus der Client-Liste entfernte seltene Werte
+	lostVis       int      // aus der Besucher-Menge entfernte seltene Werte
 	tupN          []uint64 // Würfel: Anzahl je Dimensions-Kombination
 }
 
@@ -197,6 +199,7 @@ func newAgg(detail bool) *agg {
 		sites: map[string]uint64{}, countries: map[string]uint64{}, pod: map[string]uint64{}, services: map[[2]string]uint64{}}
 	if detail {
 		g.routes, g.clients, g.uas = map[string]uint64{}, map[string]*clientAgg{}, map[string]uint64{}
+		g.visitors = map[string]visAgg{}
 		g.errs, g.slow = map[errKey]uint64{}, map[[2]string]*slowAgg{}
 		g.fields, g.xvals = map[string]uint64{}, map[string]uint64{}
 	}
@@ -263,7 +266,11 @@ func (g *agg) merge(o *agg) {
 			g.clients[k] = v
 		}
 	}
+	for k, v := range o.visitors {
+		g.addVisitor(k, v)
+	}
 	g.lost += o.lost
+	g.lostVis += o.lostVis
 	g.limit()
 	addMap(g.errs, o.errs)
 	addMap(g.fields, o.fields)
@@ -353,6 +360,10 @@ func (g *agg) scan(v *View, c *compiled) {
 		}
 	}
 	services := map[uint64]uint32{}
+	var vis map[uint64]visAgg // Client<<32 | UA
+	if g.detail {
+		vis = map[uint64]visAgg{}
+	}
 	errs := map[uint64]uint32{}
 	slow := map[uint64]*slowAgg{}
 	var fields, xvals []uint32
@@ -412,9 +423,15 @@ func (g *agg) scan(v *View, c *compiled) {
 		routes[e.Route]++
 		clients[e.Client]++
 		clientCC[e.Client] = e.CC
-		if human != nil && c.evidence(e) {
+		ev := human != nil && c.evidence(e)
+		if ev {
 			human[e.Client] = 1
 		}
+		vk := uint64(e.Client)<<32 | uint64(e.UA)
+		va := vis[vk]
+		va.n++
+		va.human = va.human || ev
+		vis[vk] = va
 		uas[e.UA]++
 		if st >= 400 {
 			errs[uint64(st)<<32|uint64(e.Route)]++
@@ -477,6 +494,9 @@ func (g *agg) scan(v *View, c *compiled) {
 			}
 		}
 	}
+	for k, va := range vis {
+		g.addVisitor(visitorKey(str[k>>32], str[uint32(k)]), va)
+	}
 	for k, n := range errs {
 		g.errs[errKey{int(k >> 32), str[uint32(k)]}] += uint64(n)
 	}
@@ -501,6 +521,23 @@ type clientAgg struct {
 	n     uint64
 	cc    string
 	human bool // Nachweis für Filter.Human gesehen
+}
+
+// visAgg zählt die Requests eines Besuchers und ob er einen Nachweis (Filter.Human) geliefert hat.
+type visAgg struct {
+	n     uint64
+	human bool
+}
+
+// visitorKey bildet den Besucher-Schlüssel: Client-IP und User-Agent. Das trennt Personen
+// hinter einer gemeinsamen IP (NAT), ohne etwas im Browser zu speichern.
+func visitorKey(client, ua string) string { return client + "\x00" + ua }
+
+func (g *agg) addVisitor(k string, v visAgg) {
+	cur := g.visitors[k]
+	cur.n += v.n
+	cur.human = cur.human || v.human
+	g.visitors[k] = cur
 }
 
 type scratch struct{ bufs [12][]uint32 }
@@ -549,6 +586,9 @@ func (g *agg) limit() {
 	}
 	if len(g.clients) > maxKeys {
 		g.lost += pruneMap(g.clients, func(c *clientAgg) uint64 { return c.n })
+	}
+	if len(g.visitors) > maxKeys {
+		g.lostVis += pruneMap(g.visitors, func(v visAgg) uint64 { return v.n })
 	}
 }
 

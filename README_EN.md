@@ -67,8 +67,12 @@ Traefik pods ──(Kubernetes API: pod logs)──▶ traefikgui ──▶ Redi
   can be removed with "hide data centers". This catches scrapers that fake a browser user agent,
   but also VPN users; scrapers behind residential proxies remain undetected. CDNs (Cloudflare,
   Akamai, Fastly) are not included. Only requests ingested after activation are flagged.
-- **Count real visitors only** (API parameter `human=1`, e.g. for `/api/snapshot`): the client
-  metric and list only include clients that provided evidence within the period – a user agent
+- **Visitors** (metric `visitors`): distinct combinations of client IP and user agent. This
+  separates people behind a shared IP (corporate NAT, mobile CGNAT) without cookies or stored IDs;
+  anyone switching IP or device is still counted more than once. `clients` remains the number of
+  distinct client IPs.
+- **Count real visitors only** (API parameter `human=1`, e.g. for `/api/snapshot`): the visitor
+  and client metrics and the client list only include visitors or clients that provided evidence within the period – a user agent
   starting with one of the `hua=…` prefixes (e.g. `hua=PlayMe` for an app), a loaded asset
   (`.js`, `.css`, images, fonts) or a path below `hpath=…` (e.g. `hpath=/api/` for calls made by
   the web app, even when a service worker serves the assets from its cache). A call below `hpath`
@@ -81,10 +85,10 @@ Traefik pods ──(Kubernetes API: pod logs)──▶ traefikgui ──▶ Redi
   (assets and `hhdr=X-Client=PWA` as evidence).
 - **Domain filter** (API parameter `domain=example.com`): only requests to exactly this domain or
   its subdomains (`www.example.com`, `api.example.com`) – unlike `host=`, which matches substrings.
-- **Visitors per domain** (`GET /api/visitors?domain=a.com&domain=b.com&prev=1`): counts clients for
+- **Visitors per domain** (`GET /api/visitors?domain=a.com&domain=b.com&prev=1`): counts visitors and clients for
   up to 64 domains in a single pass, with `prev=1` also for the preceding period of equal length.
   Other filters (`range`/`from`/`to`, `human`, `hua`, `hpath`, `nobots`, …) as for `/api/snapshot`.
-  Response: `{"windows":[{"from","to","clipped"}],"domains":[{"domain","clients":[…]}]}`;
+  Response: `{"windows":[{"from","to","clipped"}],"domains":[{"domain","clients":[…],"visitors":[…]}]}`;
   `clipped` means full details are no longer available for that period. The web UI shows this as
   the “Visitors per domain” card for the top 20 hosts with the current filters, the previous period
   and the change in percent (`≥` marks lower bounds).

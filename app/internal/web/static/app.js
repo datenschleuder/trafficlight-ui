@@ -299,7 +299,7 @@ function render(s) {
     ['5xx', `<span class="st5">${fmtN(k.s5)}</span> <small>${pc(k.s5)}%</small>`],
     ['p50', fmtMs(k.p50)], ['p95', fmtMs(k.p95)], ['p99', fmtMs(k.p99)],
     [t('traffic'), fmtB(k.bytes)],
-    [t('clients'), clip + fmtN(k.clients)],
+    [t('visitors'), `<span title="${esc(t('visitorsTitle', { n: fmtN(k.clients) }))}">${clip}${fmtN(k.visitors)}</span>`],
     [t('countries'), STATUS && !STATUS.info.geo ? `<small>${esc(t('off'))}</small>` : fmtN(k.countries)],
     [t('range'), k.count ? `<small>${esc(fmtT(k.tMin))}<br>${esc(fmtT(k.tMax))}</small>` : '-'],
   ];
@@ -423,12 +423,12 @@ const visitors = (() => {
   function draw() {
     if (!data?.domains?.length) { tops.tVis = { rows: [] }; $('tVis').innerHTML = `<span class="mut">${esc(t('noData'))}</span>`; $('visInfo').textContent = ''; return; }
     const [cur, prev] = data.windows, ge = w => w?.clipped ? '≥ ' : '';
-    const rows = [...data.domains].sort((a, b) => b.clients[0] - a.clients[0]);
-    const max = rows[0].clients[0] || 1;
+    const rows = [...data.domains].sort((a, b) => b.visitors[0] - a.visitors[0]);
+    const max = rows[0].visitors[0] || 1;
     tops.tVis = { rows, pick: r => ['site', r.domain] };
     $('tVis').innerHTML = `<table><tr><th>${esc(t('domain'))}</th><th class="n">${esc(t('visitors'))}</th><th class="n">${esc(t('previousPeriod'))}</th><th class="n">Δ %</th></tr>` +
       rows.map((r, i) => {
-        const [n, m = 0] = r.clients, d = m ? (n - m) / m * 100 : null;
+        const [n, m = 0] = r.visitors, d = m ? (n - m) / m * 100 : null;
         return `<tr class="click" data-i="${i}"><td class="bar" title="${esc(r.domain)}"><span class="b" style="width:${n / max * 100}%"></span><span class="t">${esc(r.domain)}</span></td>` +
           `<td class="n">${ge(cur)}${fmtN(n)}</td><td class="n">${ge(prev)}${fmtN(m)}</td>` +
           `<td class="n ${d > 0 ? 'st2' : d < 0 ? 'st5' : ''}">${d === null ? '–' : (d > 0 ? '+' : '') + fixed(d, 1)}</td></tr>`;

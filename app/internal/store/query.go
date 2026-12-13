@@ -31,6 +31,7 @@ type KPI struct {
 	P95       float64 `json:"p95"`
 	P99       float64 `json:"p99"`
 	Clients   int     `json:"clients"`
+	Visitors  int     `json:"visitors"` // unterschiedliche Besucher (Client-IP + User-Agent)
 	Countries int     `json:"countries"`
 	TMin      int64   `json:"tMin"`
 	TMax      int64   `json:"tMax"`
@@ -404,9 +405,18 @@ func (s *Store) Snapshot(ctx context.Context, q Query) (*Snapshot, error) {
 			}
 		}
 	}
+	visitors := len(d.visitors) + d.lostVis
+	if q.F.Human {
+		visitors = 0
+		for _, v := range d.visitors {
+			if v.human {
+				visitors++
+			}
+		}
+	}
 	snap.KPI = KPI{Count: src.n, Total: max(total, src.n), S4: src.s4, S5: src.s5, Bytes: src.bytes,
 		P50: round3(model.HistQuantile(hist, .5)), P95: round3(model.HistQuantile(hist, .95)),
-		P99: round3(model.HistQuantile(hist, .99)), Clients: clients, Countries: countries,
+		P99: round3(model.HistQuantile(hist, .99)), Clients: clients, Visitors: visitors, Countries: countries,
 		TMin: src.tMin, TMax: src.tMax}
 	if cubePanels && src.n > 0 { // Würfel kennt nur Bucket-Grenzen
 		snap.KPI.TMin, snap.KPI.TMax = max(src.tMin, zFrom), min(src.tMax+res.Step, zTo, now)

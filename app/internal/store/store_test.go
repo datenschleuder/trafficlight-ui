@@ -588,16 +588,20 @@ func TestVisitors(t *testing.T) {
 	mr := miniredis.RunT(t)
 	ctx := context.Background()
 	s := newStore(t, mr, 1_000_000, t0)
+	const chrome, firefox, safari = "Mozilla/5.0 Chrome/141.0.0.0", "Mozilla/5.0 Firefox/140.0", "Mozilla/5.0 Safari/605.1.15"
 	reqs := []struct {
 		client, host, route string
 		ago                 time.Duration
+		ua                  string
 	}{
-		{"1.1.1.1", "www.playme.berlin", "/app.js", 30 * time.Minute},
-		{"1.1.1.1", "playme.berlin", "/", 20 * time.Minute},
-		{"2.2.2.2", "api.playme.berlin", "/x.css", 25 * time.Minute}, // Subdomain zählt mit
-		{"3.3.3.3", "xplayme.berlin", "/app.js", 25 * time.Minute},   // andere Domain
-		{"4.4.4.4", "podly.de", "/app.js", 90 * time.Minute},         // Zeitraum davor
-		{"5.5.5.5", "podly.de", "/details/a", 30 * time.Minute},      // ohne Nachweis
+		{"1.1.1.1", "www.playme.berlin", "/app.js", 30 * time.Minute, chrome},
+		{"1.1.1.1", "playme.berlin", "/", 20 * time.Minute, chrome},
+		{"1.1.1.1", "playme.berlin", "/style.css", 15 * time.Minute, firefox}, // zweite Person hinter derselben IP
+		{"1.1.1.1", "playme.berlin", "/details/b", 10 * time.Minute, safari},  // dritte, ohne Nachweis
+		{"2.2.2.2", "api.playme.berlin", "/x.css", 25 * time.Minute, chrome},  // Subdomain zählt mit
+		{"3.3.3.3", "xplayme.berlin", "/app.js", 25 * time.Minute, chrome},    // andere Domain
+		{"4.4.4.4", "podly.de", "/app.js", 90 * time.Minute, chrome},          // Zeitraum davor
+		{"5.5.5.5", "podly.de", "/details/a", 30 * time.Minute, chrome},       // ohne Nachweis
 	}
 	var items []Item
 	for _, r := range reqs {
@@ -605,7 +609,7 @@ func TestVisitors(t *testing.T) {
 		line, _ := json.Marshal(map[string]any{"StartUTC": ts.Format(time.RFC3339Nano), "Duration": 1e6,
 			"ClientHost": r.client, "RequestHost": r.host, "RequestMethod": "GET", "RequestPath": r.route,
 			"RequestProtocol": "HTTP/2.0", "DownstreamStatus": 200, "RouterName": "web@kubernetescrd",
-			"request_User-Agent": "Mozilla/5.0 Chrome/141.0.0.0"})
+			"request_User-Agent": r.ua})
 		kind, m := model.Decode(string(line), nil)
 		if kind != model.KindAccess {
 			t.Fatalf("keine Access-Zeile: %s", line)
@@ -621,24 +625,29 @@ func TestVisitors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := map[string][]int{}
+	got := map[string]string{}
 	for _, d := range v.Domains {
-		got[d.Domain] = d.Clients
+		got[d.Domain] = fmt.Sprint(d.Clients, d.Visitors)
 	}
-	want := map[string][]int{"playme.berlin": {2, 0}, "podly.de": {0, 1}, "berlin": {3, 0}}
+	// [Client-IPs] [Besucher]
+	want := map[string]string{"playme.berlin": "[2 0] [3 0]", "podly.de": "[0 1] [0 1]", "berlin": "[3 0] [4 0]"}
 	for d, w := range want {
-		if fmt.Sprint(got[d]) != fmt.Sprint(w) {
+		if got[d] != w {
 			t.Errorf("%s: %v, erwartet %v", d, got[d], w)
 		}
 	}
-	v, _ = s.Visitors(ctx, Filter{}, []string{"podly.de"}, windows[:1])
-	if v.Domains[0].Clients[0] != 1 {
-		t.Errorf("ohne human: %v", v.Domains[0].Clients)
+	v, _ = s.Visitors(ctx, Filter{}, []string{"podly.de", "playme.berlin"}, windows[:1])
+	if v.Domains[0].Clients[0] != 1 || v.Domains[1].Clients[0] != 2 || v.Domains[1].Visitors[0] != 4 {
+		t.Errorf("ohne human: %+v", v.Domains)
 	}
-	// Gleiche Zahl wie die Client-Kennzahl mit Domain-Filter.
+	// Gleiche Zahlen wie die Kennzahlen mit Domain-Filter.
 	snap, _ := s.Snapshot(ctx, Query{F: Filter{Human: true, Domain: "playme.berlin"}, From: windows[0][0], To: windows[0][1]})
-	if snap.KPI.Clients != 2 {
-		t.Errorf("Snapshot Domain-Filter: %d Clients", snap.KPI.Clients)
+	if snap.KPI.Clients != 2 || snap.KPI.Visitors != 3 {
+		t.Errorf("Snapshot Domain-Filter: %d Clients, %d Besucher", snap.KPI.Clients, snap.KPI.Visitors)
+	}
+	snap, _ = s.Snapshot(ctx, Query{F: Filter{Domain: "playme.berlin"}, From: windows[0][0], To: windows[0][1]})
+	if snap.KPI.Clients != 2 || snap.KPI.Visitors != 4 {
+		t.Errorf("Snapshot ohne human: %d Clients, %d Besucher", snap.KPI.Clients, snap.KPI.Visitors)
 	}
 }
 
