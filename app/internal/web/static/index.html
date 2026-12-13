@@ -43,6 +43,7 @@
   <label><input type="checkbox" id="fNoInt" checked> <span data-i18n="hideInternal">interne ausblenden</span></label>
   <label><input type="checkbox" id="fNoBots"> <span data-i18n="hideBots">Bots ausblenden</span></label>
   <label id="lblNoDC" data-i18n-title="hideDatacentersTitle"><input type="checkbox" id="fNoDC"> <span data-i18n="hideDatacenters">Rechenzentren ausblenden</span></label>
+  <label id="lblHuman" data-i18n-title="onlyHumansTitle"><input type="checkbox" id="fHuman"> <span data-i18n="onlyHumans">nur echte Besucher</span></label>
   <span id="chips" class="grp"></span>
   <button id="btnReset" data-i18n="reset">Filter zurücksetzen</button>
 </div>
@@ -64,6 +65,7 @@
 
   <section class="card s6"><h2 data-i18n="topHosts">Top Hosts</h2><div class="scroll" id="tSite"></div></section>
   <section class="card s6"><h2 data-i18n="topServices">Top Router / Services</h2><div class="scroll" id="tService"></div></section>
+  <section class="card s12"><h2><span data-i18n="visitorsPerDomain">Besucher je Domain</span> <span class="hint" id="visInfo"></span></h2><div class="scroll" id="tVis"></div></section>
   <section class="card s6"><h2><span data-i18n="topPaths">Top Pfade</span> <span class="clip"></span></h2><div class="scroll" id="tRoute"></div></section>
   <section class="card s6"><h2><span data-i18n="slowPaths">Langsamste Pfade (p95, min. 3 Req.)</span> <span class="clip"></span></h2><div class="scroll" id="tSlow"></div></section>
   <section class="card s4"><h2><span data-i18n="errorPaths">Fehler-Pfade (4xx/5xx)</span> <span class="clip"></span></h2><div class="scroll" id="tErr"></div></section>

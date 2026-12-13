@@ -29,8 +29,8 @@ Chart.defaults.font.size = 11;
 Chart.defaults.animation = false;
 
 // ---------- Zustand (steht vollständig in der URL, damit Ansichten teilbar sind) ----------
-const DEFAULTS = { range: 3600, cls: '2345', noint: true, nobots: false, nodc: false };
-const S = { range: 3600, zoom: null, q: '', host: '', router: '', method: '', pod: '', cls: '2345', mindur: '', noint: true, nobots: false, nodc: false,
+const DEFAULTS = { range: 3600, cls: '2345', noint: true, nobots: false, nodc: false, human: false };
+const S = { range: 3600, zoom: null, q: '', host: '', router: '', method: '', pod: '', cls: '2345', mindur: '', noint: true, nobots: false, nodc: false, human: false,
   extra: {}, x: [], xf: '', sort: 't', dir: 'desc' };
 const EXTRA = { site: 'Host', client: 'IP', route: 'path', ua: 'UA', status: 'status', service: 'service', country: 'country' };
 let SNAP = null, STATUS = null, paused = false, es = null, tl = null;
@@ -46,6 +46,7 @@ function loadHash() {
   if (p.has('noint')) S.noint = p.get('noint') === '1';
   if (p.has('nobots')) S.nobots = p.get('nobots') === '1';
   if (p.has('nodc')) S.nodc = p.get('nodc') === '1';
+  if (p.has('human')) S.human = p.get('human') === '1';
   for (const k in EXTRA) if (p.has(k)) S.extra[k] = p.get(k);
   S.x = p.getAll('x').map(v => { const i = v.indexOf('='); return [v.slice(0, i), v.slice(i + 1)]; }).filter(x => x[0]);
 }
@@ -59,6 +60,7 @@ function params(forApi) {
   if (forApi ? S.noint : !S.noint) p.set('noint', S.noint ? '1' : '0');
   if (S.nobots) p.set('nobots', '1');
   if (S.nodc) p.set('nodc', '1');
+  if (S.human) p.set('human', '1');
   for (const k in EXTRA) if (S.extra[k] !== undefined && S.extra[k] !== '') p.set(k, S.extra[k]);
   for (const [k, v] of S.x) p.append('x', k + '=' + v);
   if (forApi) p.set('tz', new Date().getTimezoneOffset());
@@ -70,7 +72,7 @@ function syncInputs() {
   $('fText').value = S.q; $('fSite').value = S.host; $('fMinDur').value = S.mindur;
   setSelect($('fRouter'), S.router); setSelect($('fMethod'), S.method); setSelect($('fPod'), S.pod);
   document.querySelectorAll('.fSt').forEach(c => c.checked = S.cls.includes(c.value));
-  $('fNoInt').checked = S.noint; $('fNoBots').checked = S.nobots; $('fNoDC').checked = S.nodc;
+  $('fNoInt').checked = S.noint; $('fNoBots').checked = S.nobots; $('fNoDC').checked = S.nodc; $('fHuman').checked = S.human;
 }
 function setSelect(sel, v) {
   if (v && ![...sel.options].some(o => o.value === v)) sel.add(new Option(v, v));
@@ -152,7 +154,7 @@ function readInputs() {
   S.q = $('fText').value.trim(); S.host = $('fSite').value.trim().toLowerCase(); S.mindur = $('fMinDur').value;
   S.router = $('fRouter').value; S.method = $('fMethod').value; S.pod = $('fPod').value;
   S.cls = [...document.querySelectorAll('.fSt:checked')].map(c => c.value).join('');
-  S.noint = $('fNoInt').checked; S.nobots = $('fNoBots').checked; S.nodc = $('fNoDC').checked;
+  S.noint = $('fNoInt').checked; S.nobots = $('fNoBots').checked; S.nodc = $('fNoDC').checked; S.human = $('fHuman').checked;
 }
 document.querySelectorAll('#filters input, #filters select').forEach(el => {
   const typing = el.type === 'text' || el.type === 'number';
@@ -160,7 +162,7 @@ document.querySelectorAll('#filters input, #filters select').forEach(el => {
 });
 $('range').addEventListener('change', () => { S.range = +$('range').value; S.zoom = null; apply(); });
 $('btnReset').addEventListener('click', () => {
-  Object.assign(S, { zoom: null, q: '', host: '', router: '', method: '', pod: '', cls: DEFAULTS.cls, mindur: '', noint: true, nobots: false, nodc: false, extra: {}, x: [] });
+  Object.assign(S, { zoom: null, q: '', host: '', router: '', method: '', pod: '', cls: DEFAULTS.cls, mindur: '', noint: true, nobots: false, nodc: false, human: false, extra: {}, x: [] });
   syncInputs(); apply();
 });
 $('btnPause').addEventListener('click', () => {
@@ -349,6 +351,7 @@ function render(s) {
   topTable('tUa', s.top.ua, 'User-Agent', s.scanned, { pick: r => ['ua', r.k] });
   topTable('tErr', s.top.err, t('statusPath'), s.clipFrom ? 0 : errTotal, { pick: r => ['err', r], fmt: r => `<span class="st${esc(String(r.s)[0])}">${esc(r.s)}</span> ${esc(r.k)}` });
   slowTable(s.top.slow || []);
+  visitors.update(s);
   renderX(s);
   const clipText = s.clipFrom > s.zfrom ? t('since', { date: fmtT(s.clipFrom) }) : '';
   document.querySelectorAll('.clip').forEach(el => el.textContent = clipText);
@@ -395,6 +398,43 @@ document.querySelector('main').addEventListener('click', e => {
   else if (k === 'x') { S.x = S.x.filter(x => x[0] !== v[0]); S.x.push(v); apply(); }
   else addFilter(k, v);
 });
+
+// ---------- Besucher je Domain (api/visitors: Zeitraum und gleich langer Zeitraum davor) ----------
+const visitors = (() => {
+  let sig = '', at = 0, busy = false, data = null;
+  async function update(s) {
+    const sites = (s.top.site || []).map(r => r.k).filter(k => /^[^\s()]+\.[^\s()]+$/.test(k)).slice(0, 20);
+    const key = params(false).toString() + '\u0001' + sites.join('\u0001');
+    if (busy || (key === sig && Date.now() - at < 30000)) return;
+    sig = key; at = Date.now();
+    if (!sites.length) { data = null; draw(); return; }
+    const p = params(true);
+    p.delete('zfrom'); p.delete('zto');
+    if (S.zoom) { p.delete('range'); p.set('from', S.zoom.from); p.set('to', S.zoom.to); }
+    p.set('prev', '1');
+    sites.forEach(d => p.append('domain', d));
+    busy = true;
+    try { data = await api('api/visitors?' + p); draw(); }
+    catch (e) { tops.tVis = { rows: [] }; $('tVis').innerHTML = `<span class="st5">${esc(e.message)}</span>`; }
+    finally { busy = false; }
+  }
+  function draw() {
+    if (!data?.domains?.length) { tops.tVis = { rows: [] }; $('tVis').innerHTML = `<span class="mut">${esc(t('noData'))}</span>`; $('visInfo').textContent = ''; return; }
+    const [cur, prev] = data.windows, ge = w => w?.clipped ? '≥ ' : '';
+    const rows = [...data.domains].sort((a, b) => b.clients[0] - a.clients[0]);
+    const max = rows[0].clients[0] || 1;
+    tops.tVis = { rows, pick: r => ['site', r.domain] };
+    $('tVis').innerHTML = `<table><tr><th>${esc(t('domain'))}</th><th class="n">${esc(t('visitors'))}</th><th class="n">${esc(t('previousPeriod'))}</th><th class="n">Δ %</th></tr>` +
+      rows.map((r, i) => {
+        const [n, m = 0] = r.clients, d = m ? (n - m) / m * 100 : null;
+        return `<tr class="click" data-i="${i}"><td class="bar" title="${esc(r.domain)}"><span class="b" style="width:${n / max * 100}%"></span><span class="t">${esc(r.domain)}</span></td>` +
+          `<td class="n">${ge(cur)}${fmtN(n)}</td><td class="n">${ge(prev)}${fmtN(m)}</td>` +
+          `<td class="n ${d > 0 ? 'st2' : d < 0 ? 'st5' : ''}">${d === null ? '–' : (d > 0 ? '+' : '') + fixed(d, 1)}</td></tr>`;
+      }).join('') + '</table>';
+    $('visInfo').textContent = t('visitorsHint', { from: fmtT(cur.from), to: fmtT(Math.min(cur.to, Date.now())), ms: fixed(data.tookMs, 0) });
+  }
+  return { update, draw };
+})();
 
 // ---------- Dynamische Felder ----------
 function renderX(s) {
@@ -602,6 +642,7 @@ $('language').addEventListener('change', () => {
   translatePage();
   renderChips();
   if (SNAP) render(SNAP);
+  visitors.draw();
   if (STATUS) renderStatus();
   table.refresh();
   sys.refresh();

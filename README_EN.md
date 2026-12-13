@@ -75,14 +75,16 @@ Traefik pods ──(Kubernetes API: pod logs)──▶ traefikgui ──▶ Redi
   only counts with a referer from the same site (Traefik:
   `--accesslog.fields.headers.names.Referer=keep`), so direct API requests do not. Scrapers that
   only fetch pages such as `/details/…` are dropped. `hua` and `hpath` may be repeated; all other
-  panels remain unfiltered.
+  panels remain unfiltered. In the web UI: checkbox “real visitors only” (assets as evidence).
 - **Domain filter** (API parameter `domain=example.com`): only requests to exactly this domain or
   its subdomains (`www.example.com`, `api.example.com`) – unlike `host=`, which matches substrings.
 - **Visitors per domain** (`GET /api/visitors?domain=a.com&domain=b.com&prev=1`): counts clients for
   up to 64 domains in a single pass, with `prev=1` also for the preceding period of equal length.
   Other filters (`range`/`from`/`to`, `human`, `hua`, `hpath`, `nobots`, …) as for `/api/snapshot`.
   Response: `{"windows":[{"from","to","clipped"}],"domains":[{"domain","clients":[…]}]}`;
-  `clipped` means full details are no longer available for that period.
+  `clipped` means full details are no longer available for that period. The web UI shows this as
+  the “Visitors per domain” card for the top 20 hosts with the current filters, the previous period
+  and the change in percent (`≥` marks lower bounds).
 
 ## Storage and performance
 
