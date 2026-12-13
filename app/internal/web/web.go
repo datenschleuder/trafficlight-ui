@@ -262,7 +262,7 @@ func normDomain(s string) string {
 	return model.SiteOf(s)
 }
 
-// visitors zählt unterschiedliche Clients je Domain (domain=…, mehrfach) im Zeitraum und mit
+// visitors zählt unterschiedliche Clients je Domain (domain=…, mehrfach; domain=* für alle) im Zeitraum und mit
 // prev=1 zusätzlich im gleich langen Zeitraum davor – in einem Durchlauf, ohne Dashboard.
 // Die übrigen Filter-Parameter gelten wie bei api/snapshot.
 func (h *Handler) visitors(w http.ResponseWriter, r *http.Request) {
@@ -271,7 +271,10 @@ func (h *Handler) visitors(w http.ResponseWriter, r *http.Request) {
 	var domains []string
 	seen := map[string]bool{}
 	for _, d := range r.URL.Query()["domain"] {
-		if d = normDomain(d); d != "" && !seen[d] && len(domains) < store.MaxVisitorDomains {
+		if d != store.AllDomains {
+			d = normDomain(d)
+		}
+		if d != "" && !seen[d] && len(domains) < store.MaxVisitorDomains {
 			seen[d] = true
 			domains = append(domains, d)
 		}

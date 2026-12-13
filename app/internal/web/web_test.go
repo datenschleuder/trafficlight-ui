@@ -210,6 +210,10 @@ func TestAPI(t *testing.T) {
 		len(vis.Domains) != 1 || len(vis.Windows) != 2 || vis.Domains[0].Clients[0] != snap.KPI.Clients || snap.KPI.Clients == 0 {
 		t.Errorf("visitors: %d %+v, Snapshot %d", resp.StatusCode, vis, snap.KPI.Clients)
 	}
+	if resp := get("/api/visitors?range=900&prev=1&domain=*", &vis); resp.StatusCode != 200 ||
+		len(vis.Domains) != 1 || vis.Domains[0].Domain != store.AllDomains || vis.Domains[0].Visitors[0] == 0 {
+		t.Errorf("visitors domain=*: %d %+v", resp.StatusCode, vis)
+	}
 	if resp := get("/api/visitors?range=900", nil); resp.StatusCode != 400 {
 		t.Errorf("visitors ohne domain: %d", resp.StatusCode)
 	}

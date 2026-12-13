@@ -96,7 +96,9 @@ Traefik-Pods ──(Kubernetes-API: Pod-Logs)──▶ traefikgui ──▶ Redi
   Antwort: `{"windows":[{"from","to","clipped"}],"domains":[{"domain","clients":[…],"visitors":[…]}]}`;
   `clipped` heißt, dass für den Zeitraum keine vollständigen Details mehr vorliegen. Die Web-GUI
   zeigt das als Karte „Besucher je Domain“ für die Top-20-Hosts mit den aktuellen Filtern, dem
-  Zeitraum davor und der Veränderung in Prozent (`≥` kennzeichnet Untergrenzen).
+  Zeitraum davor und der Veränderung in Prozent (`≥` kennzeichnet Untergrenzen). `domain=*` zählt
+  alle Requests, die zu den übrigen Filtern passen; daraus zeigt die Karte „Trendbarometer“ die
+  Veränderung aller Besucher ggü. dem Zeitraum davor als Tacho (Skala ±50 %, bis ±5 % stabil).
 
 ## Speicherung und Performance
 

@@ -93,7 +93,9 @@ Traefik pods ──(Kubernetes API: pod logs)──▶ traefikgui ──▶ Redi
   Response: `{"windows":[{"from","to","clipped"}],"domains":[{"domain","clients":[…],"visitors":[…]}]}`;
   `clipped` means full details are no longer available for that period. The web UI shows this as
   the “Visitors per domain” card for the top 20 hosts with the current filters, the previous period
-  and the change in percent (`≥` marks lower bounds).
+  and the change in percent (`≥` marks lower bounds). `domain=*` counts all requests matching the
+  other filters; the “Trend barometer” card uses it to show the change in all visitors compared with
+  the previous period as a gauge (scale ±50 %, within ±5 % stable).
 
 ## Storage and performance
 

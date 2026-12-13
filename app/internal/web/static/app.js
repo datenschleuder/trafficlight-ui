@@ -409,21 +409,22 @@ const visitors = (() => {
     const key = params(false).toString() + '\u0001' + sites.join('\u0001');
     if (busy || (key === sig && Date.now() - at < 30000)) return;
     sig = key; at = Date.now();
-    if (!sites.length) { data = null; draw(); return; }
     const p = params(true);
     p.delete('zfrom'); p.delete('zto');
     if (S.zoom) { p.delete('range'); p.set('from', S.zoom.from); p.set('to', S.zoom.to); }
     p.set('prev', '1');
-    sites.forEach(d => p.append('domain', d));
+    ['*', ...sites].forEach(d => p.append('domain', d));
     busy = true;
     try { data = await api('api/visitors?' + p); draw(); }
     catch (e) { tops.tVis = { rows: [] }; $('tVis').innerHTML = `<span class="st5">${esc(e.message)}</span>`; }
     finally { busy = false; }
   }
   function draw() {
-    if (!data?.domains?.length) { tops.tVis = { rows: [] }; $('tVis').innerHTML = `<span class="mut">${esc(t('noData'))}</span>`; $('visInfo').textContent = ''; return; }
+    drawTrend();
+    const domains = (data?.domains || []).filter(d => d.domain !== '*');
+    if (!domains.length) { tops.tVis = { rows: [] }; $('tVis').innerHTML = `<span class="mut">${esc(t('noData'))}</span>`; $('visInfo').textContent = ''; return; }
     const [cur, prev] = data.windows, ge = w => w?.clipped ? '≥ ' : '';
-    const rows = [...data.domains].sort((a, b) => b.visitors[0] - a.visitors[0]);
+    const rows = [...domains].sort((a, b) => b.visitors[0] - a.visitors[0]);
     const max = rows[0].visitors[0] || 1;
     tops.tVis = { rows, pick: r => ['site', r.domain] };
     $('tVis').innerHTML = `<table><tr><th>${esc(t('domain'))}</th><th class="n">${esc(t('visitors'))}</th><th class="n">${esc(t('previousPeriod'))}</th><th class="n">Δ %</th></tr>` +
@@ -434,6 +435,24 @@ const visitors = (() => {
           `<td class="n ${d > 0 ? 'st2' : d < 0 ? 'st5' : ''}">${d === null ? '–' : (d > 0 ? '+' : '') + fixed(d, 1)}</td></tr>`;
       }).join('') + '</table>';
     $('visInfo').textContent = t('visitorsHint', { from: fmtT(cur.from), to: fmtT(Math.min(cur.to, Date.now())), ms: fixed(data.tookMs, 0) });
+  }
+  // Tacho: Veränderung der Besucher aller Domains ggü. dem Zeitraum davor, Skala ±50 %, bis ±5 % stabil.
+  function drawTrend() {
+    const tot = data?.domains?.find(d => d.domain === '*'), el = $('trend');
+    if (!tot) { el.innerHTML = `<span class="mut">${esc(t('noData'))}</span>`; return; }
+    const [cur, prev] = data.windows, [n, m = 0] = tot.visitors, d = m ? (n - m) / m * 100 : null;
+    const col = d === null || Math.abs(d) < 5 ? 'var(--mut)' : d > 0 ? 'var(--ok)' : 'var(--err)';
+    const a = Math.PI * (1 - (Math.max(-50, Math.min(50, d ?? 0)) + 50) / 100);
+    const xy = (r, ang) => [(100 + r * Math.cos(ang)).toFixed(2), (100 - r * Math.sin(ang)).toFixed(2)], pt = (r, ang) => xy(r, ang).join(',');
+    const [nx, ny] = xy(70, a);
+    const arc = (from, to, c) => `<path d="M${pt(80, from)} A80,80 0 0 1 ${pt(80, to)}" stroke="${c}" stroke-width="14" fill="none"/>`;
+    const ge = w => w?.clipped ? '≥ ' : '';
+    el.innerHTML = `<svg viewBox="0 0 200 112" role="img" aria-label="${esc(t('trendBarometer'))}">` +
+      arc(Math.PI, Math.PI * .55, 'var(--err)') + arc(Math.PI * .55, Math.PI * .45, 'var(--line)') + arc(Math.PI * .45, 0, 'var(--ok)') +
+      `<line x1="100" y1="100" x2="${nx}" y2="${ny}" stroke="var(--fg)" stroke-width="4" stroke-linecap="round"/>` +
+      `<circle cx="100" cy="100" r="7" fill="var(--fg)"/></svg>` +
+      `<div class="tv" style="color:${col}">${d === null ? '–' : (d > 0 ? '▲ +' : d < 0 ? '▼ ' : '► ') + fixed(d, 1) + ' %'}</div>` +
+      `<div class="tc">${esc(t('trendDetail', { n: ge(cur) + fmtN(n), m: ge(prev) + fmtN(m) }))}</div>`;
   }
   return { update, draw };
 })();

@@ -29,6 +29,9 @@ main { padding:12px 14px; display:grid; gap:12px; grid-template-columns:repeat(1
 @media (max-width:1100px){ .s8,.s6,.s4{grid-column:span 12} }
 #kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(125px,1fr)); gap:10px; }
 .kpi .v { font-size:22px; font-weight:600; } .kpi .l { color:var(--mut); font-size:11px; text-transform:uppercase; }
+#trend { display:flex; flex-direction:column; align-items:center; gap:4px; padding-top:4px; }
+#trend svg { width:100%; max-width:260px; height:auto; }
+#trend .tv { font-size:28px; font-weight:600; } #trend .tc { color:var(--mut); text-align:center; }
 .kpi small { font-size:12px; font-weight:400; color:var(--mut); }
 .chart { position:relative; height:240px; } .chart.small { height:200px; } .chart.timeline { height:150px; }
 #cTimeline { cursor:crosshair; }

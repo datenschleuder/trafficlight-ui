@@ -49,6 +49,9 @@ func (s visitorSets) add(i int, client string, human bool) {
 // MaxVisitorDomains begrenzt die Domains einer Abfrage (Bitmaske je Site).
 const MaxVisitorDomains = 64
 
+// AllDomains als Domain zählt alle Requests, die zu den übrigen Filtern passen (Gesamtsumme).
+const AllDomains = "*"
+
 // Visitors zählt unterschiedliche Clients je Domain (samt Subdomains) in mehreren Zeitfenstern
 // mit einem einzigen Durchlauf über die Einzel-Requests. Mit f.Human zählen nur Clients mit
 // Nachweis im jeweiligen Fenster.
@@ -168,7 +171,7 @@ func scanVisitors(v *View, f *Filter, from, to int64, domains []string, windows 
 		if !known[e.Site] {
 			known[e.Site] = true
 			for j, d := range domains {
-				if InDomain(v.Strs[e.Site], d) {
+				if d == AllDomains || InDomain(v.Strs[e.Site], d) {
 					dom[e.Site] |= 1 << j
 				}
 			}

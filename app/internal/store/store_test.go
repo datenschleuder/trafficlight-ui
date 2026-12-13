@@ -627,7 +627,7 @@ func TestVisitors(t *testing.T) {
 	r := int64(time.Hour / time.Millisecond)
 	windows := [][2]int64{{now - r, now}, {now - 2*r, now - r}}
 	f := Filter{Human: true}
-	v, err := s.Visitors(ctx, f, []string{"playme.berlin", "podly.de", "berlin"}, windows)
+	v, err := s.Visitors(ctx, f, []string{"playme.berlin", "podly.de", "berlin", AllDomains}, windows)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -636,7 +636,7 @@ func TestVisitors(t *testing.T) {
 		got[d.Domain] = fmt.Sprint(d.Clients, d.Visitors)
 	}
 	// [Client-IPs] [Besucher]
-	want := map[string]string{"playme.berlin": "[2 0] [3 0]", "podly.de": "[0 1] [0 1]", "berlin": "[3 0] [4 0]"}
+	want := map[string]string{"playme.berlin": "[2 0] [3 0]", "podly.de": "[0 1] [0 1]", "berlin": "[3 0] [4 0]", AllDomains: "[3 1] [4 1]"}
 	for d, w := range want {
 		if got[d] != w {
 			t.Errorf("%s: %v, erwartet %v", d, got[d], w)
