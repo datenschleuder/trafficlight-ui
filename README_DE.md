@@ -76,9 +76,11 @@ Traefik-Pods ──(Kubernetes-API: Pod-Logs)──▶ traefikgui ──▶ Redi
   `hpath=/api/` für Aufrufe der Web-App, auch wenn ein Service Worker die Assets aus dem Cache
   liefert). Ein Aufruf unter `hpath` zählt nur mit einem Referer derselben Site (Traefik:
   `--accesslog.fields.headers.names.Referer=keep`), direkte API-Abrufe also nicht. Scraper, die
-  nur Seiten wie `/details/…` abrufen, fallen heraus. `hua` und `hpath`
+  nur Seiten wie `/details/…` abrufen, fallen heraus. Ebenfalls als Nachweis gilt ein Request-Header
+  `hhdr=Name=Teilstring` (z. B. `hhdr=X-Client=PWA`; ohne Groß-/Kleinschreibung, ohne Teilstring
+  jeder Wert; Traefik: `--accesslog.fields.headers.names.X-Client=keep`). `hua`, `hpath` und `hhdr`
   dürfen mehrfach vorkommen; die übrigen Auswertungen bleiben ungefiltert. In der Web-GUI:
-  Checkbox „nur echte Besucher“ (Assets als Nachweis).
+  Checkbox „nur echte Besucher“ (Assets und `hhdr=X-Client=PWA` als Nachweis).
 - **Domain-Filter** (API-Parameter `domain=example.com`): nur Requests an genau diese Domain oder
   ihre Subdomains (`www.example.com`, `api.example.com`) – anders als `host=`, das nach Teilstring sucht.
 - **Besucher je Domain** (`GET /api/visitors?domain=a.de&domain=b.de&prev=1`): zählt Clients für

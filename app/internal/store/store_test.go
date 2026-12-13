@@ -516,20 +516,22 @@ func TestHumanClients(t *testing.T) {
 	ctx := context.Background()
 	s := newStore(t, mr, 1_000_000, t0)
 	browser := "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/141.0.0.0 Safari/537.36"
-	reqs := []struct{ client, ua, route, ref string }{
-		{"1.1.1.1", browser, "/details/a", ""}, // Seite + Asset (in der Stunde davor) -> Mensch
-		{"1.1.1.1", browser, "/assets/app.JS", ""},
-		{"2.2.2.2", browser, "/details/a", ""}, // nur Seiten -> Scraper
-		{"2.2.2.2", browser, "/details/b", ""},
-		{"3.3.3.3", "playme-iOS/1.1 (berlin.playme.ios) App", "/api/radios/top", ""}, // App-UA
-		{"4.4.4.4", browser, "/details/c", ""},
-		{"4.4.4.4", browser, "/api/radios/search", "https://playme.berlin/details/c"}, // Aufruf unter HumanPath (PWA aus dem Cache)
-		{"5.5.5.5", browser, "/favicon.ico", ""},                                      // .ico/.txt zählen nicht
-		{"5.5.5.5", browser, "/robots.txt", ""},
-		{"6.6.6.6", browser, "/api/radios/top", ""},                       // API ohne Referer -> Scraper
-		{"7.7.7.7", browser, "/api/radios/top", "https://evil.example/x"}, // fremder Referer
-		{"8.8.8.8", browser, "/details/a", ""},                            // Seite + Asset
-		{"8.8.8.8", browser, "/assets/app.css", "https://www.playme.berlin/"},
+	reqs := []struct{ client, ua, route, ref, hdr string }{
+		{"1.1.1.1", browser, "/details/a", "", ""}, // Seite + Asset (in der Stunde davor) -> Mensch
+		{"1.1.1.1", browser, "/assets/app.JS", "", ""},
+		{"2.2.2.2", browser, "/details/a", "", ""}, // nur Seiten -> Scraper
+		{"2.2.2.2", browser, "/details/b", "", ""},
+		{"3.3.3.3", "playme-iOS/1.1 (berlin.playme.ios) App", "/api/radios/top", "", ""}, // App-UA
+		{"4.4.4.4", browser, "/details/c", "", ""},
+		{"4.4.4.4", browser, "/api/radios/search", "https://playme.berlin/details/c", ""}, // Aufruf unter HumanPath (PWA aus dem Cache)
+		{"5.5.5.5", browser, "/favicon.ico", "", ""},                                      // .ico/.txt zählen nicht
+		{"5.5.5.5", browser, "/robots.txt", "", ""},
+		{"6.6.6.6", browser, "/api/radios/top", "", ""},                       // API ohne Referer -> Scraper
+		{"7.7.7.7", browser, "/api/radios/top", "https://evil.example/x", ""}, // fremder Referer
+		{"8.8.8.8", browser, "/details/a", "", ""},                            // Seite + Asset
+		{"8.8.8.8", browser, "/assets/app.css", "https://www.playme.berlin/", ""},
+		{"9.9.9.9", browser, "/details/d", "", "playme web PWA/2.1"}, // X-Client mit PWA mitten im Text
+		{"10.10.10.10", browser, "/details/d", "", "curl"},           // X-Client ohne PWA
 	}
 	var items []Item
 	for i, r := range reqs {
@@ -539,6 +541,9 @@ func TestHumanClients(t *testing.T) {
 			"RequestProtocol": "HTTP/2.0", "DownstreamStatus": 200, "RouterName": "web@kubernetescrd", "request_User-Agent": r.ua}
 		if r.ref != "" {
 			rec["request_Referer"] = r.ref
+		}
+		if r.hdr != "" {
+			rec["request_X-Client"] = r.hdr
 		}
 		line, _ := json.Marshal(rec)
 		kind, m := model.Decode(string(line), nil)
@@ -558,8 +563,16 @@ func TestHumanClients(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if all.KPI.Clients != 8 || h.KPI.Clients != 4 || len(h.Top.Client) != 4 {
-		t.Errorf("Clients: alle=%d, Menschen=%d (Liste %d), erwartet 8/4/4", all.KPI.Clients, h.KPI.Clients, len(h.Top.Client))
+	if all.KPI.Clients != 10 || h.KPI.Clients != 4 || len(h.Top.Client) != 4 {
+		t.Errorf("Clients: alle=%d, Menschen=%d (Liste %d), erwartet 10/4/4", all.KPI.Clients, h.KPI.Clients, len(h.Top.Client))
+	}
+	f.HumanHeader = []model.KV{{K: "X-Client", V: "pwa"}}
+	if hh, _ := s.Snapshot(ctx, Query{F: f, From: from, To: to}); hh.KPI.Clients != 5 {
+		t.Errorf("Clients mit X-Client-Nachweis: %d, erwartet 5", hh.KPI.Clients)
+	}
+	f.HumanHeader = []model.KV{{K: "X-Client"}}
+	if hh, _ := s.Snapshot(ctx, Query{F: f, From: from, To: to}); hh.KPI.Clients != 6 {
+		t.Errorf("Clients mit beliebigem X-Client: %d, erwartet 6", hh.KPI.Clients)
 	}
 	if h.KPI.Count != all.KPI.Count {
 		t.Errorf("human filtert Requests: %d statt %d", h.KPI.Count, all.KPI.Count)

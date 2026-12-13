@@ -214,6 +214,11 @@ func parse(r *http.Request) params {
 	f.MinDur, _ = strconv.ParseFloat(q.Get("mindur"), 64)
 	f.NoInt, f.NoBots, f.NoDC = q.Get("noint") == "1", q.Get("nobots") == "1", q.Get("nodc") == "1"
 	f.Human, f.HumanUA, f.HumanPath = q.Get("human") == "1", q["hua"], q["hpath"]
+	for _, h := range q["hhdr"] {
+		if k, v, _ := strings.Cut(h, "="); strings.TrimSpace(k) != "" {
+			f.HumanHeader = append(f.HumanHeader, model.KV{K: strings.TrimSpace(k), V: v})
+		}
+	}
 	for _, x := range q["x"] {
 		if k, v, ok := strings.Cut(x, "="); ok && k != "" {
 			f.X = append(f.X, model.KV{K: k, V: v})

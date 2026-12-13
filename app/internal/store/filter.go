@@ -34,6 +34,10 @@ type Filter struct {
 	Human     bool
 	HumanUA   []string // User-Agent-Präfixe (ohne Groß-/Kleinschreibung), die als Nachweis gelten
 	HumanPath []string // Pfad-Präfixe (z. B. "/api/"); Abruf gilt nur mit Referer derselben Site als Nachweis
+	// HumanHeader: Request-Header (K, ohne "request_"), deren Wert V als Teilstring (ohne
+	// Groß-/Kleinschreibung) enthält, gelten als Nachweis; leeres V = jeder nicht leere Wert.
+	// Traefik muss den Header loggen (--accesslog.fields.headers.names.<K>=keep).
+	HumanHeader []model.KV
 }
 
 // refererField ist das dynamische Feld, in dem Traefik den Referer-Header ablegt
@@ -187,6 +191,7 @@ type compiled struct {
 	refKey                                    uint32 // Wörterbuchindex von refererField
 	hasRef                                    bool
 	refSite                                   map[uint32]string // Cache: Referer-Wert -> Site
+	hdrs                                      []humanHdr
 	statusText                                [1000]bool
 	from, to                                  int64
 }
@@ -246,6 +251,17 @@ func (f *Filter) compile(v *View, from, to int64) (*compiled, bool) {
 		}
 		c.refKey, c.hasRef = v.lookup(refererField)
 		c.refSite = map[uint32]string{}
+		for _, h := range f.HumanHeader {
+			key, found := v.lookup("request_" + h.K)
+			if h.K == "" || !found {
+				continue
+			}
+			want, vals := strings.ToLower(h.V), make([]bool, n)
+			for i, s := range v.Strs {
+				vals[i] = s != "" && containsFold(s, want)
+			}
+			c.hdrs = append(c.hdrs, humanHdr{key, vals})
+		}
 	}
 	if f.Text != "" {
 		c.text = make([]bool, len(v.Strs))
@@ -282,15 +298,33 @@ func containsFold(s, needle string) bool {
 	return strings.Contains(s, needle)
 }
 
+// humanHdr ist ein HumanHeader, übersetzt in Wörterbuch-Indizes: Feldname und je Eintrag,
+// ob der Wert passt.
+type humanHdr struct {
+	key  uint32
+	vals []bool
+}
+
 // evidence meldet, ob der Eintrag belegt, dass sein Client ein Mensch ist: App-User-Agent,
-// nachgeladenes Asset oder ein Aufruf unter HumanPath, den die geladene Seite selbst gemacht
-// hat (Referer derselben Site). Scraper rufen dagegen nur Seiten (z. B. /details/…) ab.
+// passender Request-Header, nachgeladenes Asset oder ein Aufruf unter HumanPath, den die
+// geladene Seite selbst gemacht hat (Referer derselben Site). Scraper rufen dagegen nur
+// Seiten (z. B. /details/…) ab.
 func (c *compiled) evidence(e *Entry) bool {
 	if c.humanUA == nil {
 		return false
 	}
 	if c.humanUA[e.UA] || c.asset[e.Route] {
 		return true
+	}
+	if len(c.hdrs) > 0 {
+		xs := c.v.extras(e)
+		for i := 0; i < len(xs); i += 2 {
+			for _, h := range c.hdrs {
+				if xs[i] == h.key && h.vals[xs[i+1]] {
+					return true
+				}
+			}
+		}
 	}
 	if !c.humanPath[e.Route] || !c.hasRef {
 		return false

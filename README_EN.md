@@ -74,8 +74,11 @@ Traefik pods ──(Kubernetes API: pod logs)──▶ traefikgui ──▶ Redi
   the web app, even when a service worker serves the assets from its cache). A call below `hpath`
   only counts with a referer from the same site (Traefik:
   `--accesslog.fields.headers.names.Referer=keep`), so direct API requests do not. Scrapers that
-  only fetch pages such as `/details/…` are dropped. `hua` and `hpath` may be repeated; all other
-  panels remain unfiltered. In the web UI: checkbox “real visitors only” (assets as evidence).
+  only fetch pages such as `/details/…` are dropped. A request header `hhdr=Name=substring` also
+  counts as evidence (e.g. `hhdr=X-Client=PWA`; case-insensitive, without a substring any value;
+  Traefik: `--accesslog.fields.headers.names.X-Client=keep`). `hua`, `hpath` and `hhdr` may be
+  repeated; all other panels remain unfiltered. In the web UI: checkbox “real visitors only”
+  (assets and `hhdr=X-Client=PWA` as evidence).
 - **Domain filter** (API parameter `domain=example.com`): only requests to exactly this domain or
   its subdomains (`www.example.com`, `api.example.com`) – unlike `host=`, which matches substrings.
 - **Visitors per domain** (`GET /api/visitors?domain=a.com&domain=b.com&prev=1`): counts clients for
