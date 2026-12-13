@@ -588,7 +588,12 @@ func TestVisitors(t *testing.T) {
 	mr := miniredis.RunT(t)
 	ctx := context.Background()
 	s := newStore(t, mr, 1_000_000, t0)
-	const chrome, firefox, safari = "Mozilla/5.0 Chrome/141.0.0.0", "Mozilla/5.0 Firefox/140.0", "Mozilla/5.0 Safari/605.1.15"
+	const (
+		chrome  = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/141.0.0.0"
+		edge    = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/141.0.0.0 Edg/141.0.0.0"
+		firefox = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:140.0) Firefox/140.0"
+		safari  = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) Safari/605.1.15"
+	)
 	reqs := []struct {
 		client, host, route string
 		ago                 time.Duration
@@ -596,6 +601,7 @@ func TestVisitors(t *testing.T) {
 	}{
 		{"1.1.1.1", "www.playme.berlin", "/app.js", 30 * time.Minute, chrome},
 		{"1.1.1.1", "playme.berlin", "/", 20 * time.Minute, chrome},
+		{"1.1.1.1", "playme.berlin", "/b.js", 18 * time.Minute, edge},         // anderer Browser, gleiches Gerät
 		{"1.1.1.1", "playme.berlin", "/style.css", 15 * time.Minute, firefox}, // zweite Person hinter derselben IP
 		{"1.1.1.1", "playme.berlin", "/details/b", 10 * time.Minute, safari},  // dritte, ohne Nachweis
 		{"2.2.2.2", "api.playme.berlin", "/x.css", 25 * time.Minute, chrome},  // Subdomain zählt mit
@@ -648,6 +654,32 @@ func TestVisitors(t *testing.T) {
 	snap, _ = s.Snapshot(ctx, Query{F: Filter{Domain: "playme.berlin"}, From: windows[0][0], To: windows[0][1]})
 	if snap.KPI.Clients != 2 || snap.KPI.Visitors != 4 {
 		t.Errorf("Snapshot ohne human: %d Clients, %d Besucher", snap.KPI.Clients, snap.KPI.Visitors)
+	}
+}
+
+func TestVisitorKey(t *testing.T) {
+	same := [][2]string{
+		{"Mozilla/5.0 (Linux; Android 10; K; wv) AppleWebKit/537.36 Version/4.0 Chrome/159.0.0.0 Mobile Safari/537.36",
+			"Mozilla/5.0 (Linux; Android 17; SM-S931B Build/CP2A.260605.016) AppleWebKit/537.36 Chrome/159.0.0.0 Mobile Safari/537.36"},
+		{"Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1",
+			"PlayMe-iOS/1.1.0 (berlin.playme.ios; build:1; iOS 27.2.1; iPhone18,3)"},
+	}
+	for _, p := range same {
+		if visitorKey("1.1.1.1", p[0]) != visitorKey("1.1.1.1", p[1]) {
+			t.Errorf("verschiedene Schlüssel: %q, %q", p[0], p[1])
+		}
+	}
+	diff := []string{"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15",
+		"Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) Safari/604.1",
+		"com.apple.WebKit.Networking/22625 Network/6681 iPadOS/27.2", "Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0",
+		"Mozilla/5.0 (compatible; SemrushBot/7~bl)", "curl/8.5.0"}
+	seen := map[string]string{}
+	for _, ua := range diff {
+		k := visitorKey("1.1.1.1", ua)
+		if o, ok := seen[k]; ok {
+			t.Errorf("gleicher Schlüssel: %q, %q", o, ua)
+		}
+		seen[k] = ua
 	}
 }
 

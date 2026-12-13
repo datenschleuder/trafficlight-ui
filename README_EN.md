@@ -67,9 +67,11 @@ Traefik pods ──(Kubernetes API: pod logs)──▶ traefikgui ──▶ Redi
   can be removed with "hide data centers". This catches scrapers that fake a browser user agent,
   but also VPN users; scrapers behind residential proxies remain undetected. CDNs (Cloudflare,
   Akamai, Fastly) are not included. Only requests ingested after activation are flagged.
-- **Visitors** (metric `visitors`): distinct combinations of client IP and user agent. This
-  separates people behind a shared IP (corporate NAT, mobile CGNAT) without cookies or stored IDs;
-  anyone switching IP or device is still counted more than once. `clients` remains the number of
+- **Visitors** (metric `visitors`): distinct combinations of client IP and the user agent's
+  platform (Android, iOS, iPad, Windows, Mac, ChromeOS, Linux; unknown ones such as bots with the full
+  user agent). This separates devices behind a shared IP (corporate NAT, mobile CGNAT) without cookies
+  or stored IDs; app WebView, browser and browser updates on the same device count only once. Anyone
+  switching IP or device is still counted more than once; devices of the same kind behind one IP only once. `clients` remains the number of
   distinct client IPs.
 - **Count real visitors only** (API parameter `human=1`, e.g. for `/api/snapshot`): the visitor
   and client metrics and the client list only include visitors or clients that provided evidence within the period – a user agent

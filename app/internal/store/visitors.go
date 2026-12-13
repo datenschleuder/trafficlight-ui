@@ -16,7 +16,7 @@ type VisitorWindow struct {
 }
 
 // VisitorCount enthält je Fenster die unterschiedlichen Client-IPs und Besucher
-// (Client-IP + User-Agent, siehe visitorKey) einer Domain.
+// (Client-IP + Plattform, siehe visitorKey) einer Domain.
 type VisitorCount struct {
 	Domain   string `json:"domain"`
 	Clients  []int  `json:"clients"`

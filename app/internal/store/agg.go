@@ -2,6 +2,7 @@ package store
 
 import (
 	"sort"
+	"strings"
 	"sync"
 
 	"traefikgui/internal/model"
@@ -529,9 +530,26 @@ type visAgg struct {
 	human bool
 }
 
-// visitorKey bildet den Besucher-Schlüssel: Client-IP und User-Agent. Das trennt Personen
-// hinter einer gemeinsamen IP (NAT), ohne etwas im Browser zu speichern.
-func visitorKey(client, ua string) string { return client + "\x00" + ua }
+// visitorKey bildet den Besucher-Schlüssel: Client-IP und Plattform des User-Agents. Das trennt
+// Geräte hinter einer gemeinsamen IP (NAT), ohne etwas im Browser zu speichern; App-WebView,
+// Browser und Browser-Updates auf demselben Gerät zählen dagegen nur einmal.
+func visitorKey(client, ua string) string { return client + "\x00" + uaPlatform(ua) }
+
+// uaPlatforms: Teilstring im User-Agent -> Plattform; die erste Übereinstimmung gilt.
+var uaPlatforms = [...][2]string{
+	{"iPad", "iPad"}, {"iPhone", "iOS"}, {"iOS", "iOS"}, {"Android", "Android"}, {"Windows", "Windows"},
+	{"Macintosh", "Mac"}, {"Mac OS X", "Mac"}, {"CrOS", "ChromeOS"}, {"Linux", "Linux"},
+}
+
+// uaPlatform liefert die Plattform eines User-Agents; unbekannte (Bots, Tools) bleiben unverändert.
+func uaPlatform(ua string) string {
+	for _, p := range uaPlatforms {
+		if strings.Contains(ua, p[0]) {
+			return p[1]
+		}
+	}
+	return ua
+}
 
 func (g *agg) addVisitor(k string, v visAgg) {
 	cur := g.visitors[k]

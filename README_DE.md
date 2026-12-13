@@ -70,8 +70,11 @@ Traefik-Pods ──(Kubernetes-API: Pod-Logs)──▶ traefikgui ──▶ Redi
   CDNs (Cloudflare, Akamai, Fastly) zählen nicht dazu. Markiert werden nur Requests, die nach
   dem Aktivieren eingelesen wurden.
 - **Besucher** (Kennzahl `visitors`): unterschiedliche Kombinationen aus Client-IP und
-  User-Agent. Das trennt Personen hinter einer gemeinsamen IP (Firmen-NAT, Mobilfunk-CGNAT), ohne
-  Cookies oder gespeicherte IDs; wer IP oder Gerät wechselt, zählt weiterhin mehrfach. `clients`
+  Plattform des User-Agents (Android, iOS, iPad, Windows, Mac, ChromeOS, Linux; unbekannte wie Bots
+  mit vollem User-Agent). Das trennt Geräte hinter einer gemeinsamen IP (Firmen-NAT, Mobilfunk-CGNAT),
+  ohne Cookies oder gespeicherte IDs; App-WebView, Browser und Browser-Updates auf demselben Gerät
+  zählen nur einmal. Wer IP oder Gerät wechselt, zählt weiterhin mehrfach; gleichartige Geräte hinter
+  derselben IP nur einmal. `clients`
   bleibt die Zahl unterschiedlicher Client-IPs.
 - **Nur echte Besucher zählen** (API-Parameter `human=1`, z. B. für `/api/snapshot`): Kennzahlen
   und Liste der Clients enthalten nur Besucher bzw. Clients, die im Zeitraum mindestens einen Nachweis geliefert

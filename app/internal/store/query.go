@@ -31,7 +31,7 @@ type KPI struct {
 	P95       float64 `json:"p95"`
 	P99       float64 `json:"p99"`
 	Clients   int     `json:"clients"`
-	Visitors  int     `json:"visitors"` // unterschiedliche Besucher (Client-IP + User-Agent)
+	Visitors  int     `json:"visitors"` // unterschiedliche Besucher (Client-IP + Plattform, siehe visitorKey)
 	Countries int     `json:"countries"`
 	TMin      int64   `json:"tMin"`
 	TMax      int64   `json:"tMax"`

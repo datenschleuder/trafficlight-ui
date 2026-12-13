@@ -59,7 +59,7 @@ const I18n = (() => {
     ['status', 'Status', 'Status', 'Estado', 'Statut'],
     ['systemLog', 'Systemlog', 'System log', 'Registro de sistema', 'Journal système'],
     ['client', 'Client', 'Client', 'Cliente', 'Client'],
-    ['visitorsTitle', 'Unterschiedliche Kombinationen aus Client-IP und User-Agent ({n} Client-IPs)', 'Distinct combinations of client IP and user agent ({n} client IPs)', 'Combinaciones distintas de IP de cliente y agente de usuario ({n} IP de cliente)', 'Combinaisons distinctes d’IP client et d’agent utilisateur ({n} IP clientes)'],
+    ['visitorsTitle', 'Unterschiedliche Geräte: Client-IP + Plattform (Android, iOS, Windows …) ({n} Client-IPs)', 'Distinct devices: client IP + platform (Android, iOS, Windows …) ({n} client IPs)', 'Dispositivos distintos: IP de cliente + plataforma (Android, iOS, Windows …) ({n} IP de cliente)', 'Appareils distincts : IP client + plateforme (Android, iOS, Windows …) ({n} IP clientes)'],
     ['traffic', 'Traffic', 'Traffic', 'Tráfico', 'Trafic'],
     ['service', 'Service', 'Service', 'Servicio', 'Service'],
     ['serviceRouter', 'Service ‹Router›', 'Service ‹Router›', 'Servicio ‹Router›', 'Service ‹Routeur›'],
