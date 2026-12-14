@@ -84,7 +84,7 @@ Traefik pods ──(Kubernetes API: pod logs)──▶ traefikgui ──▶ Redi
   counts as evidence (e.g. `hhdr=X-Client=PWA`; case-insensitive, without a substring any value;
   Traefik: `--accesslog.fields.headers.names.X-Client=keep`). `hua`, `hpath` and `hhdr` may be
   repeated; all other panels remain unfiltered. In the web UI: checkbox “real visitors only”
-  (assets and `hhdr=X-Client=PWA` as evidence).
+  (assets, `hua=PlayMe` and `hhdr=X-Client=PWA` as evidence).
 - **Domain filter** (API parameter `domain=example.com`): only requests to exactly this domain or
   its subdomains (`www.example.com`, `api.example.com`) – unlike `host=`, which matches substrings.
 - **Visitors per domain** (`GET /api/visitors?domain=a.com&domain=b.com&prev=1`): counts visitors and clients for

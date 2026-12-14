@@ -35,6 +35,8 @@ const S = { range: 3600, zoom: null, q: '', host: '', router: '', method: '', po
 const EXTRA = { site: 'Host', client: 'IP', route: 'path', ua: 'UA', status: 'status', service: 'service', country: 'country' };
 // Request-Header, die bei „nur echte Besucher“ als Nachweis gelten (Name=Teilstring), z. B. PWA-Aufrufe aus dem Cache.
 const HUMAN_HDR = ['X-Client=PWA'];
+// User-Agent-Präfixe der eigenen Apps, die als Nachweis gelten (wie in der Apple-TV-App).
+const HUMAN_UA = ['PlayMe'];
 let SNAP = null, STATUS = null, paused = false, es = null, tl = null;
 let liveState = { cls: '', key: 'connecting' }, statusError = null, modalEntry = null, refreshingLanguage = false;
 const charts = {};
@@ -62,7 +64,7 @@ function params(forApi) {
   if (forApi ? S.noint : !S.noint) p.set('noint', S.noint ? '1' : '0');
   if (S.nobots) p.set('nobots', '1');
   if (S.nodc) p.set('nodc', '1');
-  if (S.human) { p.set('human', '1'); if (forApi) HUMAN_HDR.forEach(h => p.append('hhdr', h)); }
+  if (S.human) { p.set('human', '1'); if (forApi) { HUMAN_HDR.forEach(h => p.append('hhdr', h)); HUMAN_UA.forEach(u => p.append('hua', u)); } }
   for (const k in EXTRA) if (S.extra[k] !== undefined && S.extra[k] !== '') p.set(k, S.extra[k]);
   for (const [k, v] of S.x) p.append('x', k + '=' + v);
   if (forApi) p.set('tz', new Date().getTimezoneOffset());
