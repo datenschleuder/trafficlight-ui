@@ -47,10 +47,11 @@ const (
 
 type Config struct {
 	Prefix       string
-	Retention    time.Duration // Würfel + Systemlogs, max. 90 Tage
-	RawRetention time.Duration // Einzel-Requests, <= Retention
-	DetailMax    int           // max. Einträge, die für Detail-Auswertungen im Speicher liegen
-	MemHighPct   int           // ab dieser Redis-Auslastung werden die ältesten Rohdaten verworfen
+	Retention    time.Duration  // Würfel + Systemlogs, max. 90 Tage
+	RawRetention time.Duration  // Einzel-Requests, <= Retention
+	DetailMax    int            // max. Einträge, die für Detail-Auswertungen im Speicher liegen
+	MemHighPct   int            // ab dieser Redis-Auslastung werden die ältesten Rohdaten verworfen
+	Location     *time.Location // Zeitzone der Kalendertage in der Tagesauswertung (Standard UTC)
 	Logger       *slog.Logger
 }
 
@@ -139,6 +140,9 @@ func New(rdb redis.UniversalClient, cfg Config) *Store {
 	}
 	if cfg.MemHighPct <= 0 || cfg.MemHighPct > 100 {
 		cfg.MemHighPct = 85
+	}
+	if cfg.Location == nil {
+		cfg.Location = time.UTC
 	}
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
@@ -291,6 +295,7 @@ func (s *Store) refreshRawFrom(ctx context.Context) error {
 // Run verarbeitet eingehende Zeilen, bis ctx endet.
 func (s *Store) Run(ctx context.Context) {
 	go s.sealer(ctx)
+	go s.dailyLoop(ctx)
 	janitor := time.NewTicker(time.Minute)
 	defer janitor.Stop()
 	mem := time.NewTicker(5 * time.Second)

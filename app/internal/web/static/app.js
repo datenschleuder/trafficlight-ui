@@ -459,6 +459,42 @@ const visitors = (() => {
   return { update, draw };
 })();
 
+// ---------- Echte Benutzer je Tag und Host (api/daily: einmal täglich vom Server berechnet) ----------
+const daily = (() => {
+  let data = null, metric = 'visitors';
+  async function load() {
+    try { data = await api('api/daily'); draw(); }
+    catch (e) { if (!data) $('tDaily').innerHTML = `<span class="st5">${esc(e.message)}</span>`; }
+  }
+  const when = ms => new Date(ms).toLocaleString(lang, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const dayLabel = day => new Date(day + 'T12:00:00').toLocaleDateString(lang, { weekday: 'short', day: '2-digit', month: '2-digit' });
+  function draw() {
+    if (!data) return;
+    $('dailyTabs').innerHTML = ['visitors', 'requests'].map(m => `<button data-m="${m}" class="${m === metric ? 'on' : ''}">${esc(t(m === 'visitors' ? 'visitors' : 'dailyRequests'))}</button>`).join('');
+    const days = data.days, next = when(data.next);
+    $('dailyInfo').textContent = days.length ? t('dailyInfo', { at: when(days[0].computed), next }) : '';
+    if (!days.length) { tops.tDaily = { rows: [] }; $('tDaily').innerHTML = `<span class="mut">${ht('dailyEmpty', { next })}</span>`; return; }
+    const hosts = new Map();
+    days.forEach((d, i) => d.hosts.forEach(h => {
+      if (!hosts.has(h.host)) hosts.set(h.host, { host: h.host, sum: 0, cells: Array(days.length).fill(null) });
+      const r = hosts.get(h.host);
+      r.cells[i] = h; r.sum += h[metric];
+    }));
+    const rows = [...hosts.values()].sort((a, b) => b.sum - a.sum).slice(0, 200);
+    const max = Math.max(1, ...rows.flatMap(r => r.cells.map(c => c ? c[metric] : 0)));
+    const tip = c => esc(`${t('visitors')}: ${fmtN(c.visitors)} · ${t('dailyRequests')}: ${fmtN(c.requests)}`);
+    tops.tDaily = { rows, pick: r => ['site', r.host] };
+    $('tDaily').innerHTML = `<table><tr><th>Host</th>${days.map(d => `<th class="n">${esc(dayLabel(d.day))}</th>`).join('')}</tr>` +
+      `<tr class="total"><td title="${esc(t('dailyTotalTitle'))}">${esc(t('dailyTotal'))}</td>${days.map(d => `<td class="n" title="${tip(d)}">${fmtN(d[metric])}</td>`).join('')}</tr>` +
+      rows.map((r, i) => `<tr class="click" data-i="${i}"><td title="${esc(r.host)}">${esc(r.host)}</td>` +
+        r.cells.map(c => c ? `<td class="n" title="${tip(c)}" style="background:rgba(62,207,142,${(.4 * Math.sqrt(c[metric] / max)).toFixed(3)})">${fmtN(c[metric])}</td>` : '<td class="n mut">–</td>').join('') + '</tr>').join('') + '</table>';
+  }
+  $('dailyTabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { metric = b.dataset.m; draw(); } });
+  setInterval(() => { if (!document.hidden) load(); }, 600000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && data && Date.now() > data.next) load(); });
+  return { load, draw };
+})();
+
 // ---------- Dynamische Felder ----------
 function renderX(s) {
   const fields = (s.top.fields || []).map(f => f.k).sort();
@@ -666,6 +702,7 @@ $('language').addEventListener('change', () => {
   renderChips();
   if (SNAP) render(SNAP);
   visitors.draw();
+  daily.draw();
   if (STATUS) renderStatus();
   table.refresh();
   sys.refresh();
@@ -680,4 +717,5 @@ translatePage();
 loadHash();
 syncInputs();
 sys.init();
+daily.load();
 apply();

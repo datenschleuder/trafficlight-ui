@@ -17,6 +17,7 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	_ "time/tzdata" // das Distroless-Image soll nicht von Systemdateien abhängen
 
 	"github.com/redis/go-redis/v9"
 
@@ -72,6 +73,11 @@ func run(log *slog.Logger) error {
 	namespaces := strings.FieldsFunc(env("TRAEFIK_NAMESPACES", "default"), func(r rune) bool { return r == ',' || r == ' ' })
 	selector := env("TRAEFIK_SELECTOR", "app=traefik")
 
+	loc, err := time.LoadLocation(env("DAILY_TZ", "Europe/Berlin"))
+	if err != nil {
+		return fmt.Errorf("DAILY_TZ: %w", err)
+	}
+
 	redis.SetLogger(redisLog{log}) // interne Meldungen des Redis-Clients ins eigene Log-Format
 	rdb := redis.NewClient(&redis.Options{
 		Addr: env("REDIS_ADDR", "localhost:6379"), Password: os.Getenv("REDIS_PASSWORD"), DB: envInt("REDIS_DB", 0),
@@ -85,6 +91,7 @@ func run(log *slog.Logger) error {
 		RawRetention: time.Duration(rawDays) * 24 * time.Hour,
 		DetailMax:    envInt("DETAIL_MAX_ENTRIES", 1_000_000),
 		MemHighPct:   envInt("REDIS_MEMORY_HIGH_PCT", 85),
+		Location:     loc,
 		Logger:       log,
 	})
 

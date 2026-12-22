@@ -89,6 +89,7 @@ func New(st *store.Store, col *collector.Collector, info Info, log *slog.Logger)
 	h.mux.HandleFunc("GET /api/stream", h.stream)
 	h.mux.HandleFunc("GET /api/snapshot", h.snapshot)
 	h.mux.HandleFunc("GET /api/visitors", h.visitors)
+	h.mux.HandleFunc("GET /api/daily", h.daily)
 	h.mux.HandleFunc("GET /api/rows", h.rows)
 	h.mux.HandleFunc("GET /api/entry", h.entry)
 	h.mux.HandleFunc("GET /api/sys", h.sys)
@@ -291,6 +292,18 @@ func (h *Handler) visitors(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
 	defer cancel()
 	res, err := h.st.Visitors(ctx, p.F, domains, windows)
+	if err != nil {
+		fail(w, r, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, r, http.StatusOK, res)
+}
+
+// daily liefert die einmal täglich berechneten echten Besucher je Host (unabhängig von Filtern).
+func (h *Handler) daily(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	res, err := h.st.Daily(ctx)
 	if err != nil {
 		fail(w, r, http.StatusInternalServerError, err.Error())
 		return

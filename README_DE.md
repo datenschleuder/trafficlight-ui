@@ -99,6 +99,13 @@ Traefik-Pods ──(Kubernetes-API: Pod-Logs)──▶ traefikgui ──▶ Redi
   Zeitraum davor und der Veränderung in Prozent (`≥` kennzeichnet Untergrenzen). `domain=*` zählt
   alle Requests, die zu den übrigen Filtern passen; daraus zeigt die Karte „Trendbarometer“ die
   Veränderung aller Besucher ggü. dem Zeitraum davor als Tacho (Skala ±50 %, bis ±5 % stabil).
+- **Echte Benutzer je Tag und Host** (`GET /api/daily`): Besucher und deren Zugriffe je Host und
+  Kalendertag (`DAILY_TZ`). Jeder abgeschlossene Tag wird genau einmal berechnet, ab 00:10 Uhr, und in
+  `tg:daily` für `RETENTION_DAYS` gespeichert (nur Summen, keine IPs). Es zählen nur Besucher mit
+  Nachweis (Asset, PlayMe-App, `X-Client` mit „PWA“), ohne Bots, Rechenzentren, interne Router und
+  4xx/5xx. Der Nachweis gilt für den ganzen Tag und alle Hosts, damit auch reine API-Hosts
+  erscheinen; die Filter der GUI wirken hier nicht. Versäumte Tage werden nachgeholt, solange ihre
+  Einzel-Requests noch vollständig in Redis liegen.
 
 ## Speicherung und Performance
 
@@ -180,6 +187,7 @@ sie funktioniert daher hinter dem Pfad-Präfix.
 | `RETENTION_DAYS` | `90` | Aufbewahrung der Auswertungen, 1–90 |
 | `RAW_RETENTION_DAYS` | = `RETENTION_DAYS` | Aufbewahrung der Einzel-Requests |
 | `DETAIL_MAX_ENTRIES` | `1000000` (Deployment: `500000`) | Budget für exakte Detail-Auswertungen im Arbeitsspeicher |
+| `DAILY_TZ` | `Europe/Berlin` | Zeitzone der Kalendertage in „Echte Benutzer je Tag und Host“ |
 | `REDIS_ADDR` / `REDIS_PASSWORD` / `REDIS_DB` / `REDIS_PREFIX` | `localhost:6379` / – / `0` / `tg:` | Redis-Verbindung |
 | `REDIS_MEMORY_HIGH_PCT` | `85` | ab dieser Auslastung von `maxmemory` werden die ältesten Einzel-Requests verworfen |
 | `GEOIP_DB` | im Image gesetzt | Pfad zur DB-IP-Lite-CSV (`.csv.gz`); leer = keine Länder |
