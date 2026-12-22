@@ -204,11 +204,19 @@ func TestAPI(t *testing.T) {
 		t.Fatal("keine Sites")
 	}
 	site := snap.Top.Site[0].K
-	get("/api/snapshot?"+win+"&domain="+site, &snap)
 	var vis store.Visitors
-	if resp := get("/api/visitors?"+win+"&prev=1&domain=WWW."+site+"&domain="+site, &vis); resp.StatusCode != 200 ||
-		len(vis.Domains) != 1 || len(vis.Windows) != 2 || vis.Domains[0].Clients[0] != snap.KPI.Clients || snap.KPI.Clients == 0 {
-		t.Errorf("visitors: %d %+v, Snapshot %d", resp.StatusCode, vis, snap.KPI.Clients)
+	// Der Backfill kann zwischen beiden Abfragen noch laufen: wiederholen, bis das Fenster vollständig ist.
+	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(200 * time.Millisecond) {
+		snap, vis = store.Snapshot{}, store.Visitors{}
+		get("/api/snapshot?"+win+"&domain="+site, &snap)
+		resp := get("/api/visitors?"+win+"&prev=1&domain=WWW."+site+"&domain="+site, &vis)
+		if resp.StatusCode == 200 && len(vis.Domains) == 1 && len(vis.Windows) == 2 &&
+			vis.Domains[0].Clients[0] == snap.KPI.Clients && snap.KPI.Clients > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("visitors: %d %+v, Snapshot %d", resp.StatusCode, vis, snap.KPI.Clients)
+		}
 	}
 	if resp := get("/api/visitors?range=900&prev=1&domain=*", &vis); resp.StatusCode != 200 ||
 		len(vis.Domains) != 1 || vis.Domains[0].Domain != store.AllDomains || vis.Domains[0].Visitors[0] == 0 {
