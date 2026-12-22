@@ -461,7 +461,8 @@ const visitors = (() => {
 
 // ---------- Echte Benutzer je Tag und Host (api/daily: einmal täglich vom Server berechnet) ----------
 const daily = (() => {
-  let data = null, metric = 'visitors';
+  let data = null, metric = 'visitors', span = 14, total = 0, first = -1, width = 0;
+  const box = $('dailyScroll');
   async function load() {
     try { data = await api('api/daily'); draw(); }
     catch (e) { if (!data) $('tDaily').innerHTML = `<span class="st5">${esc(e.message)}</span>`; }
@@ -473,6 +474,8 @@ const daily = (() => {
     $('dailyTabs').innerHTML = ['visitors', 'requests'].map(m => `<button data-m="${m}" class="${m === metric ? 'on' : ''}">${esc(t(m === 'visitors' ? 'visitors' : 'dailyRequests'))}</button>`).join('');
     const days = data.days, next = when(data.next);
     $('dailyInfo').textContent = days.length ? t('dailyInfo', { at: when(days[0].computed), next }) : '';
+    box.hidden = !days.length;
+    $('dailySpan').innerHTML = !days.length ? '' : [7, 14, 30, 90].map(n => `<button data-n="${n}" class="${n === span ? 'on' : ''}">${esc(t('days', { n }))}</button>`).join('');
     if (!days.length) { tops.tDaily = { rows: [] }; $('tDaily').innerHTML = `<span class="mut">${ht('dailyEmpty', { next })}</span>`; return; }
     const hosts = new Map();
     days.forEach((d, i) => d.hosts.forEach(h => {
@@ -484,11 +487,71 @@ const daily = (() => {
     const max = Math.max(1, ...rows.flatMap(r => r.cells.map(c => c ? c[metric] : 0)));
     const tip = c => esc(`${t('visitors')}: ${fmtN(c.visitors)} · ${t('dailyRequests')}: ${fmtN(c.requests)}`);
     tops.tDaily = { rows, pick: r => ['site', r.host] };
+    drawDays(days);
     $('tDaily').innerHTML = `<table><tr><th>Host</th>${days.map(d => `<th class="n">${esc(dayLabel(d.day))}</th>`).join('')}</tr>` +
       `<tr class="total"><td title="${esc(t('dailyTotalTitle'))}">${esc(t('dailyTotal'))}</td>${days.map(d => `<td class="n" title="${tip(d)}">${fmtN(d[metric])}</td>`).join('')}</tr>` +
       rows.map((r, i) => `<tr class="click" data-i="${i}"><td title="${esc(r.host)}">${esc(r.host)}</td>` +
         r.cells.map(c => c ? `<td class="n" title="${tip(c)}" style="background:rgba(62,207,142,${(.4 * Math.sqrt(c[metric] / max)).toFixed(3)})">${fmtN(c[metric])}</td>` : '<td class="n mut">–</td>').join('') + '</tr>').join('') + '</table>';
   }
+  // Chart: älteste Tage links, nicht berechnete Tage bleiben als Lücke sichtbar.
+  function drawDays(days) {
+    const byDay = new Map(days.map(d => [d.day, d])), axis = [];
+    for (let d = new Date(days[days.length - 1].day + 'T12:00:00Z'), end = days[0].day; ; d.setUTCDate(d.getUTCDate() + 1)) {
+      const day = d.toISOString().slice(0, 10);
+      axis.push(day);
+      if (day >= end) break;
+    }
+    // Reihenfolge und Farben hängen nicht vom Umschalter Besucher/Zugriffe ab.
+    const sums = new Map();
+    days.forEach(d => d.hosts.forEach(h => sums.set(h.host, (sums.get(h.host) || 0) + h.visitors)));
+    const top = [...sums].sort((a, b) => b[1] - a[1]).slice(0, 8).map(x => x[0]);
+    const colors = PALETTE.filter(c => c !== '#a970ff');
+    const line = { borderWidth: 1.5, pointRadius: 2.5, pointHoverRadius: 4 };
+    const atEnd = !total || box.scrollLeft + box.clientWidth >= box.scrollWidth - 2;
+    total = axis.length;
+    drawChart('cDaily', {
+      type: 'line',
+      data: { labels: axis.map(dayLabel), datasets: [
+        { ...line, label: t('dailyTotal'), data: axis.map(d => byDay.has(d) ? byDay.get(d)[metric] : null), borderColor: '#a970ff', backgroundColor: 'rgba(169,112,255,.15)', fill: true },
+        ...top.map((host, i) => ({ ...line, label: host, borderColor: colors[i], backgroundColor: colors[i], fill: false,
+          data: axis.map(d => { const x = byDay.get(d); return x ? (x.hosts.find(h => h.host === host)?.[metric] ?? 0) : null; }) }))] },
+      options: { interaction: { mode: 'index', intersect: false }, plugins: { legend: { labels: { boxWidth: 12 } }, tooltip: { callbacks: { label: c => `${c.dataset.label}: ${fmtN(c.raw)}` } } },
+        scales: { x: { offset: true, ticks: XT, grid: { display: false } }, y: { beginAtZero: true, ticks: { precision: 0, callback: v => fmtN(v) } } } }
+    });
+    $('dailyWide').style.width = Math.max(100, total / span * 100) + '%';
+    box.classList.toggle('pan', total > span);
+    if (atEnd) box.scrollLeft = box.scrollWidth;
+    first = -1;
+    width = box.clientWidth;
+    pan();
+  }
+  // Der Scrollbalken wählt den ersten sichtbaren Tag, die Achsen bleiben stehen.
+  function pan() {
+    const ch = charts.cDaily, room = box.scrollWidth - box.clientWidth, hidden = Math.max(0, total - span);
+    if (box.clientWidth !== width && first >= 0) { // Fensterbreite geändert: Zeitraum beibehalten
+      width = box.clientWidth;
+      if (hidden) box.scrollLeft = first / hidden * room;
+      return;
+    }
+    const i = room > 0 ? Math.round(box.scrollLeft / room * hidden) : hidden;
+    if (!ch || i === first) return;
+    first = i;
+    ch.options.scales.x.min = i;
+    ch.options.scales.x.max = Math.min(total, i + span) - 1;
+    ch.update('none');
+  }
+  box.addEventListener('scroll', pan);
+  new ResizeObserver(pan).observe(box);
+  box.addEventListener('mousedown', e => {
+    if (e.button || total <= span || e.target.id !== 'cDaily') return;
+    const x = e.clientX, left = box.scrollLeft;
+    const move = ev => { box.classList.add('drag'); box.scrollLeft = left - (ev.clientX - x); };
+    const up = () => { box.classList.remove('drag'); window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); };
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', up);
+    e.preventDefault();
+  });
+  $('dailySpan').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { span = +b.dataset.n; total = 0; draw(); } });
   $('dailyTabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { metric = b.dataset.m; draw(); } });
   setInterval(() => { if (!document.hidden) load(); }, 600000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && data && Date.now() > data.next) load(); });

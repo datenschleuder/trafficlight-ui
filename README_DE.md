@@ -105,7 +105,8 @@ Traefik-Pods ──(Kubernetes-API: Pod-Logs)──▶ traefikgui ──▶ Redi
   Nachweis (Asset, PlayMe-App, `X-Client` mit „PWA“), ohne Bots, Rechenzentren, interne Router und
   4xx/5xx. Der Nachweis gilt für den ganzen Tag und alle Hosts, damit auch reine API-Hosts
   erscheinen; die Filter der GUI wirken hier nicht. Versäumte Tage werden nachgeholt, solange ihre
-  Einzel-Requests noch vollständig in Redis liegen.
+  Einzel-Requests noch vollständig in Redis liegen. Das Chart zeigt alle Hosts und die acht größten
+  einzeln für 7, 14, 30 oder 90 Tage; Scrollen oder Ziehen verschiebt den Zeitraum.
 
 ## Speicherung und Performance
 

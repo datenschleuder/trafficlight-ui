@@ -100,8 +100,10 @@ Traefik pods ──(Kubernetes API: pod logs)──▶ traefikgui ──▶ Redi
   calendar day (`DAILY_TZ`). Each completed day is computed exactly once, from 00:10, and kept in
   `tg:daily` for `RETENTION_DAYS` (totals only, no IPs). Only visitors with evidence count (asset,
   PlayMe app, `X-Client` containing "PWA"), excluding bots, data centers, internal routers and
-  4xx/5xx. Evidence holds for the whole day and all hosts, so pure API hosts show up too; the GUI filters do not apply. Missed days are caught up while their individual requests
-  are still completely available in Redis.
+  4xx/5xx. Evidence holds for the whole day and all hosts, so pure API hosts show up too; the
+  GUI filters do not apply. Missed days are caught up while their individual requests are still
+  completely available in Redis. The chart shows all hosts and the eight largest ones individually
+  for 7, 14, 30 or 90 days; scroll or drag to move through time.
 
 ## Storage and performance
 

@@ -43,6 +43,8 @@ td.wrap { white-space:normal; max-width:none; word-break:break-word; }
 tr.click:hover td { background:#1f2840; cursor:pointer; }
 .bar { position:relative; } .bar span.b { position:absolute; inset:2px auto 2px 0; background:rgba(79,140,255,.18); border-radius:3px; z-index:0; } .bar span.t { position:relative; z-index:1; }
 #tDaily th:first-child, #tDaily td:first-child { position:sticky; left:0; background:var(--panel); z-index:1; } #tDaily th:first-child { z-index:2; }
+.hscroll { overflow-x:auto; overflow-y:hidden; container-type:inline-size; margin-bottom:10px; } .hscroll .chart { position:sticky; left:0; width:100cqw; }
+.hscroll.pan { cursor:grab; } .hscroll.pan.drag { cursor:grabbing; user-select:none; }
 #tDaily table { width:auto; min-width:min(100%,520px); } #tDaily tr.total td { font-weight:600; }
 .scroll { max-height:320px; overflow:auto; }
 .st0,.st1{color:var(--mut)}.st2{color:var(--ok)}.st3{color:var(--redir)}.st4{color:var(--warn)}.st5{color:var(--err)}
