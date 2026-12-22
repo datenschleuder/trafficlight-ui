@@ -693,3 +693,82 @@ func TestInDomain(t *testing.T) {
 		}
 	}
 }
+
+func checkCache(t *testing.T, s *Store) {
+	t.Helper()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var n int64
+	for _, c := range s.chunks {
+		n += int64(len(c.view().Ents))
+	}
+	if got := s.cachedEntries.Load(); got != n {
+		t.Errorf("cachedEntries=%d, tatsächlich im Cache: %d", got, n)
+	}
+}
+
+func TestDetailCacheBudget(t *testing.T) {
+	mr := miniredis.RunT(t)
+	ctx := context.Background()
+	items, _, _ := gen(6)
+	ingest(t, newStore(t, mr, 1_000_000, t0), items)
+
+	const budget = 8000 // knapp drei Stunden
+	s := newStore(t, mr, budget, t0)
+	last := t0.UnixMilli()/hourMs - 1
+	for h := last - 5; h <= last; h++ {
+		if _, err := s.chunk(ctx, h); err != nil {
+			t.Fatal(err)
+		}
+		if n := s.cachedEntries.Load(); n > budget {
+			t.Errorf("Cache nach dem Laden über dem Budget: %d > %d", n, budget)
+		}
+	}
+	checkCache(t, s)
+
+	// Neue Einträge in einer geladenen Stunde dürfen das Budget auch nicht sprengen.
+	var tail []Item
+	for _, it := range items {
+		if it.Access != nil && it.Access.T/hourMs == last {
+			it.TS += int64(time.Millisecond)
+			tail = append(tail, it)
+		}
+	}
+	before := s.cachedEntries.Load()
+	ingest(t, s, tail)
+	if n := s.cachedEntries.Load(); n > budget {
+		t.Errorf("Cache nach dem Schreiben über dem Budget: %d (vorher %d)", n, before)
+	}
+	checkCache(t, s)
+}
+
+// Ein Chunk, der während des Ladens aus dem Cache fällt, darf den Zähler nicht verfälschen.
+func TestDetailCacheDropWhileLoading(t *testing.T) {
+	mr := miniredis.RunT(t)
+	items, _, _ := gen(2)
+	ingest(t, newStore(t, mr, 1_000_000, t0), items)
+	s := newStore(t, mr, 1_000_000, t0)
+	h := t0.UnixMilli()/hourMs - 1
+	c := newChunk(h)
+	s.mu.Lock()
+	s.chunks[h] = c
+	s.mu.Unlock()
+	c.loadMu.Lock()
+	done := make(chan error, 1)
+	go func() {
+		_, err := s.chunk(context.Background(), h)
+		done <- err
+	}()
+	for c.used.Load() == 0 {
+		time.Sleep(time.Millisecond)
+	}
+	s.dropChunk(c)
+	c.loadMu.Unlock()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if len(c.view().Ents) == 0 {
+		t.Fatal("Chunk wurde nicht geladen")
+	}
+	checkCache(t, s)
+}

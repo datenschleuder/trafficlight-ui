@@ -617,22 +617,26 @@ func (s *Store) apply(ctx context.Context, batch []Item) error {
 		}
 		c.loadMu.Lock()
 		gap := false
+		added := int64(0)
 		if c.loaded {
 			c.mu.Lock()
 			for _, ia := range list {
 				next := c.base + len(c.ents)
 				if ia.idx == next {
 					c.add(ia.a)
-					c.n.Add(1)
-					s.cachedEntries.Add(1)
+					added++
 				} else if ia.idx > next {
 					gap = true // sollte nicht vorkommen: Chunk verwerfen, wird neu geladen
 					break
 				}
 			}
 			c.mu.Unlock()
+			s.account(c, added)
 		}
 		c.loadMu.Unlock()
+		if added > 0 {
+			s.evictChunks(h)
+		}
 		if gap {
 			s.dropChunk(c)
 		}
@@ -799,6 +803,17 @@ func (s *Store) loadBuckets(ctx context.Context, res *Res, i0, i1 int64) ([]*Buc
 
 // ---- Chunks ----
 
+// account verbucht n neue Einträge. Wurde der Chunk inzwischen aus dem Cache entfernt,
+// zählen sie nicht mehr zu cachedEntries.
+func (s *Store) account(c *Chunk, n int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c.n.Add(n)
+	if s.chunks[c.Hour] == c {
+		s.cachedEntries.Add(n)
+	}
+}
+
 func (s *Store) dropChunk(c *Chunk) {
 	s.mu.Lock()
 	if s.chunks[c.Hour] == c {
@@ -845,15 +860,14 @@ func (s *Store) chunk(ctx context.Context, hour int64) (*Chunk, error) {
 	c.strs, c.idx, c.ents, c.xpool, c.base = fresh.strs, fresh.idx, fresh.ents, fresh.xpool, fresh.base
 	c.mu.Unlock()
 	c.loaded = true
-	c.n.Store(int64(len(fresh.ents)))
-	s.cachedEntries.Add(int64(len(fresh.ents)))
+	s.account(c, int64(len(fresh.ents)))
 	s.evictChunks(hour)
 	return c, nil
 }
 
 // evictChunks hält den Detail-Cache unter dem Budget (am längsten ungenutzte zuerst).
 func (s *Store) evictChunks(keep int64) {
-	limit := int64(s.cfg.DetailMax) * 5 / 4
+	limit := int64(s.cfg.DetailMax)
 	if s.cachedEntries.Load() <= limit {
 		return
 	}
@@ -861,7 +875,7 @@ func (s *Store) evictChunks(keep int64) {
 	defer s.mu.Unlock()
 	list := make([]*Chunk, 0, len(s.chunks))
 	for _, c := range s.chunks {
-		if c.Hour != keep {
+		if c.Hour != keep && c.n.Load() > 0 { // leere Chunks werden evtl. gerade geladen
 			list = append(list, c)
 		}
 	}
